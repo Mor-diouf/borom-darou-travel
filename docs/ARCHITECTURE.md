@@ -1033,7 +1033,7 @@ Rien de Supabase ne tourne sur l'ordinateur. **Docker n'est pas utilisé.**
 | `borom-darou-travel-test` | Développement (`npm run dev`), `test:db`, `test:e2e` | Fictives ; peuvent être effacées à tout moment |
 | `borom-darou-travel` | Production (Vercel) | Réelles. **Les tests ne s'y connectent jamais.** |
 
-- Les **migrations** sont appliquées par la CLI Supabase (`npx supabase link` puis `npx supabase db push`). Ces commandes n'ont pas besoin de Docker. On applique d'abord au projet de test, puis à la production.
+- Les **migrations** sont appliquées par la CLI Supabase (`npx supabase link` puis `npx supabase db push --remote`). Ces commandes n'ont pas besoin de Docker. On applique d'abord au projet de test, puis à la production.
 - La CLI est installée comme dépendance du projet (`npm i -D supabase`). Il n'y a rien d'autre à installer sur Windows.
 - Les migrations sont **écrites à la main** dans `supabase/migrations/`. On n'utilise ni `supabase start` ni `supabase db diff`, qui exigent Docker.
 - **Garde-fou** : `tests/db/setup.ts` refuse de démarrer si l'URL Supabase n'est pas celle déclarée dans `.env.test` (`SUPABASE_TEST_PROJECT_REF`), ou si elle correspond à la production.
@@ -1243,6 +1243,7 @@ Ce qui est reporté en v2 ne demande **aucun changement de schéma** : les colon
   0007_audit.sql                 audit.log + fonction de capture + déclencheurs sur toutes les tables métier
   0008_security.sql              revoke/grant, RLS, politiques de lecture admin, bucket Storage
   0009_reference_data.sql        lignes de réglages, modèles d'itinéraires (aucune donnée personnelle)
+  0010_service_role_grants.sql   droits explicites de service_role (les projets récents ne les donnent plus d'office)
   seed.sql                       données fictives de démonstration (projet de test seulement)
   ```
 - `.env.example`, `lib/server/env.ts`, thème Tailwind, police Inter, assets extraits, `docs/IMPORT.md`, début du README.
@@ -1250,9 +1251,9 @@ Ce qui est reporté en v2 ne demande **aucun changement de schéma** : les colon
 
 **Phase 3 — Logique métier**
 - `lib/domain/*` + tests unitaires (cas 1 à 9, 23, 24, 29, 31 à 34, 37, 38).
-- Migrations `0010_functions_*.sql` (lecture publique, passager, admin, système) + tests `db` (autres cas).
+- Migrations `0011_functions_*.sql` (lecture publique, passager, admin, système) + tests `db` (autres cas).
 
-**Phases 4 à 7** — Portail public, back-office, WhatsApp / Excel / impression / QR (dont les jobs `pg_cron`, migration `0011_cron.sql`), Playwright et déploiement.
+**Phases 4 à 7** — Portail public, back-office, WhatsApp / Excel / impression / QR (dont les jobs `pg_cron`, migration `0012_cron.sql`), Playwright et déploiement.
 
 **v2** — Annulation d'une action et historique à une date ; résumé quotidien ; Phase 8 (paiement en ligne).
 

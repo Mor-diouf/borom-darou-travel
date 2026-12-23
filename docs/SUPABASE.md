@@ -77,11 +77,11 @@ Depuis le dossier du projet :
 
 ```bash
 npx supabase login                                  # ouvre le navigateur pour autoriser la CLI
-npx supabase link --project-ref <ref-test>          # demande le mot de passe de la base (étape 2)
-npx supabase db push                                # applique supabase/migrations/*.sql
+npx supabase link --project-ref <ref-test>          # relie le dossier au projet
+npx supabase db push --remote                       # applique supabase/migrations/*.sql au projet relié
 ```
 
-`db push` affiche la liste des migrations et demande confirmation (`Y`). À la fin, dans le tableau de bord du projet de test, **Table Editor** montre les tables `trips`, `passengers`, `payments`… et **Database → Roles / Policies** montre les politiques `admin_read_*`.
+Avec un compte connecté par `login`, la CLI utilise un rôle temporaire : le mot de passe de la base n'est en général **pas** demandé. L'option `--remote` est obligatoire avec la CLI 3 (sans elle, la commande cherche une base locale Docker). `db push` affiche la liste des migrations et demande confirmation (`Y`). Ajouter `--dry-run` pour voir la liste sans rien appliquer. À la fin, dans le tableau de bord du projet de test, **Table Editor** montre les tables `trips`, `passengers`, `payments`… et **Database → Roles / Policies** montre les politiques `admin_read_*`.
 
 ## Étape 6 — Réglages d'authentification (projet de test)
 
@@ -100,7 +100,7 @@ npx supabase db push                                # applique supabase/migratio
 
 Refaire les **étapes 2, 5 et 6** avec :
 - **Name** : `borom-darou-travel`, **Region** : **West EU (Paris)**, un **autre** mot de passe généré ;
-- à l'étape 5 : `npx supabase link --project-ref <ref-prod>` puis `npx supabase db push` ;
+- à l'étape 5 : `npx supabase link --project-ref <ref-prod>` puis `npx supabase db push --remote` ;
 - à l'étape 6 : **Site URL** = l'adresse publique du site (par ex. `https://borom-darou-travel.vercel.app`).
 
 Puis **revenir au projet de test** pour que les commandes suivantes ne visent pas la production par erreur :
@@ -130,6 +130,7 @@ npm run check:env        # vérifie .env.local (format des clés, URL, secrets a
 
 | Symptôme | Cause probable | Solution |
 |---|---|---|
+| `db push` : *failed to connect to 127.0.0.1:54322* | option `--remote` oubliée | relancer avec `npx supabase db push --remote` |
 | `db push` : *password authentication failed* | mauvais mot de passe de base | *Project Settings → Database → Reset database password*, puis relancer `link` |
 | `db push` : *Remote migration versions not found in local migrations directory* | une migration a été modifiée ou supprimée après avoir été appliquée | ne jamais modifier une migration déjà appliquée : en écrire une nouvelle |
 | Le site affiche « Variable d'environnement manquante » | `.env.local` incomplet | relancer `npm run check:env` et compléter |

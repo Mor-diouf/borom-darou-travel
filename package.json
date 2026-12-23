@@ -21,7 +21,7 @@
     "test:e2e": "playwright test",
     "secrets": "node scripts/generate-secrets.mjs",
     "check:env": "tsx scripts/check-env.ts",
-    "db:push": "supabase db push",
+    "db:push": "supabase db push --remote",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm test"
   },
   "dependencies": {

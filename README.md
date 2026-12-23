@@ -26,7 +26,7 @@ Puis suivre [docs/SUPABASE.md](docs/SUPABASE.md) une fois :
 
 1. créer les projets Supabase `borom-darou-travel-test` et `borom-darou-travel` (région Paris) ;
 2. remplir `.env.local` et `.env.test` avec les clés du projet **de test** (`npm run secrets` génère les secrets) ;
-3. appliquer les migrations : `npx supabase link --project-ref <ref-test>` puis `npx supabase db push`.
+3. appliquer les migrations : `npx supabase link --project-ref <ref-test>` puis `npx supabase db push --remote`.
 
 ```bash
 npm run check:env           # vérifie .env.local
