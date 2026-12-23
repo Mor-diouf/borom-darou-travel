@@ -196,7 +196,7 @@ borom-darou-travel/
 ├─ supabase/
 │  ├─ config.toml
 │  ├─ migrations/                    # SQL versionné (§17)
-│  └─ seed.sql                       # réglages et modèles d'arrêts par défaut
+│  └─ seed.sql                       # données FICTIVES de démonstration (projet de test seulement)
 ├─ scripts/
 │  ├─ import-legacy.ts               # migration D1 → Supabase (§15)
 │  ├─ legacy/upgrade.ts              # copie TypeScript de model.upgrade() (lecture seule)
@@ -312,7 +312,7 @@ create table public.private_settings (         -- admin seulement
   updated_at timestamptz not null default now(), updated_by uuid
 );
 ```
-`seed.sql` remplit les deux lignes avec les valeurs actuelles du site : identité du responsable, téléphone, lien du groupe, textes. Tout reste modifiable ensuite.
+La migration `0009_reference_data.sql` crée les deux lignes avec les valeurs par défaut des colonnes (règles, nom de la marque) et les modèles d'itinéraires. Elle ne contient **aucune donnée personnelle** : l'identité du responsable, les téléphones et les liens sont repris de l'ancien site par `scripts/import-legacy.ts`, ou saisis dans « Réglages ». (`supabase db push` n'applique pas `seed.sql` aux projets en ligne : tout ce qui est indispensable est donc dans une migration.)
 
 ### 4.5 Modèles d'itinéraires
 Ils remplacent `fares()`, `defaults()` et `grids` de l'ancien code. Ce sont les grilles proposées à la création d'un voyage.
@@ -1003,7 +1003,7 @@ L'envoi **immédiat** d'une alerte ne dépend pas de la tâche planifiée : la S
 - Vercel : variables définies par environnement (Production, Preview). Supabase Vault : `CRON_SECRET`, `site_url`.
 - `lib/server/env.ts` valide les variables au démarrage avec Zod. Une variable manquante donne un message clair et un échec de build, pas une erreur au premier usage.
 - Les fonctionnalités optionnelles se **désactivent proprement** si leur configuration manque (WhatsApp absent → « WhatsApp non configuré » dans l'admin, case « recevoir mon code » masquée).
-- Aucun numéro, aucune URL, aucun e-mail codé en dur dans le code. Les valeurs par défaut sont dans `seed.sql` et modifiables.
+- Aucun numéro, aucune URL, aucun e-mail codé en dur dans le code. Les valeurs par défaut sont dans la migration `0009_reference_data.sql` et modifiables dans « Réglages ».
 
 ### 13 bis. Hébergement et plans (repris dans le README)
 | Service | Plan gratuit | Recommandation production |
@@ -1174,7 +1174,7 @@ npx tsx scripts/import-legacy.ts --source imports/export-admin.json --apply     
 | **S4** | Limitation de débit faible (seau `shared`) | IP Vercel hachée, seaux par action, par numéro et par réservation (§7.5) |
 | **S5** | Tous les réglages renvoyés au public | `public_settings` / `private_settings` séparés (§4.4) |
 | **S6** | Pas d'auteur dans le journal | `audit.log.actor_id` + libellé métier (§12) |
-| **S7** | Contacts et URL codés en dur | Réglages + variables d'environnement, valeurs par défaut dans `seed.sql` (§13) |
+| **S7** | Contacts et URL codés en dur | Réglages + variables d'environnement, valeurs par défaut dans la migration 0009 (§13) |
 | **S8** | Photo en base64 dans la base | Supabase Storage, image redimensionnée (§7.3) |
 | **F1** | Verrou global (`log.id`) | Verrou **par voyage** (ou par départ) + contraintes d'unicité (§6) |
 | **F2** | Écriture pendant un GET | Statuts dérivés, aucune écriture à la lecture (§5) |
@@ -1242,16 +1242,17 @@ Ce qui est reporté en v2 ne demande **aucun changement de schéma** : les colon
   0006_notifications.sql         notifications, outbound_messages, daily_summaries, ratings, rate_limits
   0007_audit.sql                 audit.log + fonction de capture + déclencheurs sur toutes les tables métier
   0008_security.sql              revoke/grant, RLS, politiques de lecture admin, bucket Storage
-  seed.sql                       réglages par défaut, modèles d'itinéraires (appliqué une fois par projet)
+  0009_reference_data.sql        lignes de réglages, modèles d'itinéraires (aucune donnée personnelle)
+  seed.sql                       données fictives de démonstration (projet de test seulement)
   ```
 - `.env.example`, `lib/server/env.ts`, thème Tailwind, police Inter, assets extraits, `docs/IMPORT.md`, début du README.
 - Les deux projets Supabase en ligne, migrations appliquées au projet de test.
 
 **Phase 3 — Logique métier**
 - `lib/domain/*` + tests unitaires (cas 1 à 9, 23, 24, 29, 31 à 34, 37, 38).
-- Migrations `0009_functions_*.sql` (lecture publique, passager, admin, système) + tests `db` (autres cas).
+- Migrations `0010_functions_*.sql` (lecture publique, passager, admin, système) + tests `db` (autres cas).
 
-**Phases 4 à 7** — Portail public, back-office, WhatsApp / Excel / impression / QR (dont les jobs `pg_cron`, migration `0010_cron.sql`), Playwright et déploiement.
+**Phases 4 à 7** — Portail public, back-office, WhatsApp / Excel / impression / QR (dont les jobs `pg_cron`, migration `0011_cron.sql`), Playwright et déploiement.
 
 **v2** — Annulation d'une action et historique à une date ; résumé quotidien ; Phase 8 (paiement en ligne).
 
