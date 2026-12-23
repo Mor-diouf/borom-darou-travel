@@ -39,10 +39,10 @@ npm run dev                 # http://localhost:3000
 | ------------------------------------------------------- | ------------------------------------------------------------------ |
 | `npm run dev`                                           | Site en développement (projet Supabase de test)                    |
 | `npm run build` / `npm start`                           | Version de production locale                                       |
-| `npm test`                                              | Tests unitaires (règles métier, aucun réseau)                      |
+| `npm test`                                              | Tests unitaires et fonctions SQL (PGlite, en local, aucun réseau)  |
 | `npm run test:db`                                       | Tests de la base, sur le projet Supabase **de test** (`.env.test`) |
 | `npm run test:e2e`                                      | Tests de bout en bout (Playwright, mobile et bureau)               |
-| `npm run check`                                         | Types + lint + format + tests unitaires                            |
+| `npm run check`                                         | Types + lint + format + `npm test`                                 |
 | `npm run typecheck` · `npm run lint` · `npm run format` | Contrôles séparés                                                  |
 | `npm run secrets`                                       | Génère les secrets de l'application                                |
 | `npm run check:env`                                     | Vérifie un fichier `.env` sans afficher les valeurs                |

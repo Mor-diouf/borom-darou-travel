@@ -15,8 +15,21 @@ export default defineConfig({
         extends: true,
         test: {
           name: "unit",
-          include: ["lib/**/*.test.ts", "tests/unit/**/*.test.ts"],
+          include: ["lib/**/*.test.ts", "tests/unit/**/*.test.ts", "scripts/**/*.test.ts"],
           environment: "node",
+        },
+      },
+      {
+        // npm test (aussi) : fonctions SQL exécutées dans PGlite, un Postgres
+        // embarqué en mémoire. Aucun réseau, aucun projet Supabase touché.
+        extends: true,
+        test: {
+          name: "sql",
+          include: ["tests/sql/**/*.test.ts"],
+          globalSetup: ["tests/sql/global-setup.ts"],
+          environment: "node",
+          testTimeout: 30_000,
+          hookTimeout: 60_000,
         },
       },
       {

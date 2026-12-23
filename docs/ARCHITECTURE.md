@@ -203,6 +203,7 @@ borom-darou-travel/
 │  └─ create-admin.ts                # premier compte owner
 ├─ tests/
 │  ├─ unit/                          # Vitest, lib/domain (npm test)
+│  ├─ sql/                           # Vitest + PGlite : fonctions SQL en local (npm test)
 │  ├─ db/                            # Vitest + projet Supabase de test en ligne (npm run test:db)
 │  └─ e2e/                           # Playwright (npm run test:e2e)
 ├─ public/                           # logo.webp, bus.webp, waves.svg, manager.webp, affiche.webp
@@ -1021,8 +1022,8 @@ L'envoi **immédiat** d'une alerte ne dépend pas de la tâche planifiée : la S
 ### 14.1 Trois niveaux
 | Commande | Outil | Portée | Prérequis |
 |---|---|---|---|
-| `npm test` | Vitest | `lib/domain/**` : règles pures, statuts, calculs, formats | aucun |
-| `npm run test:db` | Vitest + projet Supabase **de test, en ligne** | Fonctions SQL, RLS, concurrence, scénarios bout en bout de `verify.mjs` | `.env.test` (clés du projet de test) |
+| `npm test` | Vitest | `lib/domain/**` : règles pures, statuts, calculs, formats **et** `tests/sql` : fonctions SQL, droits, RLS, scénarios de `verify.mjs`, exécutés dans **PGlite** (Postgres embarqué en mémoire, migrations rejouées) | aucun (ni réseau, ni Docker) |
+| `npm run test:db` | Vitest + projet Supabase **de test, en ligne** | Ce que PGlite ne peut pas montrer : concurrence (plusieurs connexions), PostgREST, vrais comptes Supabase Auth | `.env.test` (clés du projet de test) |
 | `npm run test:e2e` | Playwright (mobile Android émulé + bureau) | Réservation, déclaration, validation admin, billet | projet Supabase de test + `next build` |
 
 ### 14.1 bis Deux projets Supabase en ligne, pas de Docker
@@ -1251,9 +1252,9 @@ Ce qui est reporté en v2 ne demande **aucun changement de schéma** : les colon
 
 **Phase 3 — Logique métier**
 - `lib/domain/*` + tests unitaires (cas 1 à 9, 23, 24, 29, 31 à 34, 37, 38).
-- Migrations `0011_functions_*.sql` (lecture publique, passager, admin, système) + tests `db` (autres cas).
+- Migrations `0011_functions_core.sql` (aides internes, statuts, `record_payment`), `0012_functions_public.sql` (lecture publique, passager), `0013_functions_admin.sql`, `0014_functions_system.sql` + tests `sql` (PGlite, local) et `db` (en ligne : concurrence, PostgREST).
 
-**Phases 4 à 7** — Portail public, back-office, WhatsApp / Excel / impression / QR (dont les jobs `pg_cron`, migration `0012_cron.sql`), Playwright et déploiement.
+**Phases 4 à 7** — Portail public, back-office, WhatsApp / Excel / impression / QR (dont les jobs `pg_cron`, migration `0015_cron.sql`), Playwright et déploiement.
 
 **v2** — Annulation d'une action et historique à une date ; résumé quotidien ; Phase 8 (paiement en ligne).
 
