@@ -1,0 +1,41 @@
+# Dépendances
+/node_modules
+/.pnp
+.pnp.*
+
+# Next.js
+/.next/
+/out/
+/build
+next-env.d.ts
+*.tsbuildinfo
+
+# Tests
+/coverage
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+
+# Variables d'environnement et clés : JAMAIS dans Git
+.env*
+!.env.example
+*.pem
+
+# Données exportées de l'ancien site (noms, téléphones, codes) : confidentielles
+/imports/
+
+# Supabase (état local de la CLI)
+/supabase/.temp/
+/supabase/.branches/
+
+# Vercel
+.vercel
+
+# Divers
+.DS_Store
+Thumbs.db
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*

@@ -194,7 +194,7 @@ borom-darou-travel/
 │  │  └─ export/{xlsx,csv}.ts
 │  └─ content/                       # textes : 13 conditions, FAQ, guide, statuts
 ├─ supabase/
-│  ├─ config.toml
+│  ├─ config.jsonc
 │  ├─ migrations/                    # SQL versionné (§17)
 │  └─ seed.sql                       # données FICTIVES de démonstration (projet de test seulement)
 ├─ scripts/

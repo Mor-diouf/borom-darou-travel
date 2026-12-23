@@ -1,0 +1,4 @@
+-- Données FICTIVES de démonstration.
+-- « supabase db push » n'applique PAS ce fichier aux projets en ligne :
+-- les données indispensables (réglages, itinéraires) sont dans la migration 0009.
+-- Les jeux de données de test sont créés par les tests eux-mêmes (tests/db).
