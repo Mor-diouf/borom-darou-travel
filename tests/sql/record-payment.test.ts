@@ -198,7 +198,8 @@ describe("sièges : demandes respectées, groupe, bus complet", () => {
       )
     ).map((t) => t.title);
     expect(titles).toContain("Bus complet");
-    expect(titles).toContain("Paiement reçu sans place disponible");
+    // Une seule notification (donc une seule alerte WhatsApp) par paiement sans place.
+    expect(titles.filter((t) => t === "Paiement reçu sans place disponible")).toHaveLength(1);
     // « Sans place » : ne pas payer à nouveau.
     await expectBdt(
       db.rpc(SERVICE, "passenger_declare_payment", {
