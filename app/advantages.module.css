@@ -1,0 +1,26 @@
+:global(.portal):has(.perks){width:min(1320px,95%);max-width:none}
+:global(.box):has(>.perks){padding:clamp(12px,2vw,26px);background:#f2f6fb}
+.perks{color:#102749;container-type:inline-size;margin-top:25px}
+.perks h2{display:flex;gap:10px;align-items:center;font-size:clamp(18px,2vw,25px);line-height:1.28;color:#102749;margin:0 0 20px;text-wrap:balance}
+.perks h2 svg{color:#eb7017;width:28px;height:28px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@container (min-width:610px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (min-width:1120px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.grid article{background:white;border:1px solid #e3eaf3;box-shadow:0 5px 15px #10274909;border-radius:17px;padding:clamp(16px,1.6vw,23px);text-align:left}
+.row{display:flex;align-items:center;justify-content:space-between}
+.row svg{color:#db5d00;background:#fff0df;padding:10px;width:clamp(44px,4vw,52px);height:auto;border-radius:14px}
+.row b{color:#ce5700;letter-spacing:.04em;font-size:22px}
+.grid h3{font-size:clamp(19px,1.55vw,22px);line-height:1.24;letter-spacing:-.4px;margin:14px 0 9px;color:#102749;text-wrap:balance}
+.perks .grid p{font-size:16px;line-height:1.52;margin:0;color:#253d59}
+.perks strong{display:inline;font-weight:700;color:#102749}
+.grid h3 strong{color:#b54800}
+.banner{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;background:#102749;border-radius:17px;margin-top:18px;gap:15px;padding:clamp(16px,2vw,28px)}
+.perks .banner p{flex:1 1 320px;font-weight:700;font-size:clamp(18px,1.7vw,23px);line-height:1.32;color:white;margin:0;text-wrap:balance}
+.perks .banner a{display:flex;align-items:center;justify-content:center;gap:8px;padding:14px 16px;min-height:50px;margin:0;background:#ff9137;border-radius:12px;color:#0c2242;font-size:15px;font-weight:800;text-decoration:none;text-align:center}
+.banner a:hover{background:#ffac62}
+.banner a:focus-visible{outline:3px solid white;outline-offset:4px}
+@container (max-width:625px){.banner{text-align:center}.perks .banner a{width:100%;padding:14px 5px;font-size:14px}}
+@media(prefers-reduced-motion:no-preference){.grid article{animation:rise .32s ease-out backwards}}
+@keyframes rise{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+@container (min-width:610px) and (max-width:919px){.promises article:last-child{grid-column:1/-1}}
+@container (min-width:920px){.grid.promises{grid-template-columns:repeat(3,minmax(0,1fr))}}
