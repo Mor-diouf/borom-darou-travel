@@ -2,11 +2,11 @@ import { fileURLToPath } from "node:url";
 
 import { defineConfig } from "vitest/config";
 
-const racine = fileURLToPath(new URL("./", import.meta.url));
+const src = fileURLToPath(new URL("./src", import.meta.url));
 
 export default defineConfig({
   resolve: {
-    alias: { "@": racine },
+    alias: { "@": src },
   },
   test: {
     projects: [
@@ -15,7 +15,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: "unit",
-          include: ["lib/**/*.test.ts", "tests/unit/**/*.test.ts", "scripts/**/*.test.ts"],
+          include: ["tests/unit/**/*.test.ts", "scripts/**/*.test.ts"],
           environment: "node",
         },
       },

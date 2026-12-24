@@ -1,8 +1,8 @@
 // Génère les icônes du site à partir de scripts/assets/icon.svg.
 // Usage : node scripts/assets/make-icons.mjs
-//   app/icon.svg          icône vectorielle (onglets récents)
-//   app/favicon.ico       16, 32 et 48 px (navigateurs anciens)
-//   app/apple-icon.png    180 px (écran d'accueil iPhone)
+//   public/icon.svg          icône vectorielle (onglets récents)
+//   public/favicon.ico       16, 32 et 48 px (navigateurs anciens)
+//   public/apple-touch-icon.png    180 px (écran d'accueil iPhone)
 //   public/icons/icon-192.png, icon-512.png (PWA, Android)
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
@@ -12,8 +12,8 @@ const svg = readFileSync("scripts/assets/icon.svg");
 const png = (taille) => sharp(svg, { density: 384 }).resize(taille, taille).png().toBuffer();
 
 mkdirSync("public/icons", { recursive: true });
-copyFileSync("scripts/assets/icon.svg", "app/icon.svg");
-writeFileSync("app/apple-icon.png", await png(180));
+copyFileSync("scripts/assets/icon.svg", "public/icon.svg");
+writeFileSync("public/apple-touch-icon.png", await png(180));
 writeFileSync("public/icons/icon-192.png", await png(192));
 writeFileSync("public/icons/icon-512.png", await png(512));
 
@@ -38,8 +38,8 @@ const repertoire = images.map((img, i) => {
   decalage += img.length;
   return e;
 });
-writeFileSync("app/favicon.ico", Buffer.concat([entete, ...repertoire, ...images]));
+writeFileSync("public/favicon.ico", Buffer.concat([entete, ...repertoire, ...images]));
 
 console.log(
-  "Icônes générées : app/icon.svg, app/favicon.ico, app/apple-icon.png, public/icons/*.png",
+  "Icônes générées : public/icon.svg, public/favicon.ico, public/apple-touch-icon.png, public/icons/*.png",
 );

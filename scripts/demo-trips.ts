@@ -5,8 +5,8 @@
  *   npm run demo:creer      → crée 2 départs publiés « DÉMO-… » (aller et retour)
  *   npm run demo:supprimer  → supprime tous les départs « DÉMO-… » et leurs réservations
  *
- * Utilise .env.local (projet de développement). Refuse de tourner si l'URL
- * ne correspond pas à SUPABASE_TEST_PROJECT_REF de .env.test : jamais en production.
+ * Utilise .env.test. Refuse de tourner si l'adresse ne correspond pas à
+ * SUPABASE_TEST_PROJECT_REF : jamais en production.
  */
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -21,15 +21,13 @@ function lireEnv(fichier: string): Record<string, string | undefined> {
   return parseEnv(readFileSync(fichier, "utf8")) as Record<string, string | undefined>;
 }
 
-const env = lireEnv(".env.local");
-const refTest = existsSync(".env.test")
-  ? lireEnv(".env.test").SUPABASE_TEST_PROJECT_REF
-  : undefined;
-const url = env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+const env = lireEnv(".env.test");
+const refTest = env.SUPABASE_TEST_PROJECT_REF?.trim();
+const url = env.VITE_SUPABASE_URL?.trim().replace(/\/+$/, "") ?? "";
 const ref = /^https:\/\/([a-z0-9]{20})\.supabase\.co/.exec(url)?.[1];
 if (!ref || !refTest || ref !== refTest) {
   throw new Error(
-    "Arrêt par sécurité : le projet de .env.local doit être le projet de développement/test déclaré dans .env.test (SUPABASE_TEST_PROJECT_REF).",
+    "Arrêt par sécurité : l'adresse Supabase de .env.test doit être celle du projet de test (SUPABASE_TEST_PROJECT_REF).",
   );
 }
 
@@ -51,7 +49,7 @@ async function creer() {
       .from("admins")
       .insert({ user_id: u.user.id, role: "owner", display_name: "Démonstration" });
     if (e2) throw e2;
-    const owner = createClient(url, env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, opts);
+    const owner = createClient(url, env.VITE_SUPABASE_ANON_KEY!, opts);
     const { error: e3 } = await owner.auth.signInWithPassword({ email, password });
     if (e3) throw e3;
 

@@ -23,7 +23,7 @@ import { busNumber, compareTrips } from "@/lib/domain/trips";
 describe("dates et montants", () => {
   it("cas 37 : « Vendredi 1er janvier 2027 »", () => {
     expect(formatLongDateTime("2027-01-01T00:00:00Z")).toMatch(
-      /^Vendredi 1er janvier 2027 à 00:00$/,
+      /^Vendredi 1er janvier 2027 à 00 h 00$/,
     );
     expect(formatLongDate("2027-01-01T00:00:00Z")).toBe("Vendredi 1er janvier 2027");
     expect(formatLongDate("2027-01-11T00:00:00Z")).toBe("Lundi 11 janvier 2027");

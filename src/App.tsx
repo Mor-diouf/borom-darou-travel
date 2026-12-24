@@ -1,0 +1,80 @@
+import { createBrowserRouter } from "react-router";
+
+import { ErrorPage } from "./pages/ErrorPage";
+import { NotFound } from "./pages/NotFound";
+import { Accueil } from "./pages/public/Accueil";
+import { PublicLayout } from "./pages/public/PublicLayout";
+
+/**
+ * Toutes les adresses du site et de l'application.
+ *
+ * L'accueil est chargé tout de suite. Les autres pages (« lazy ») sont
+ * téléchargées à la première visite : un étudiant ne charge jamais
+ * le code de l'administration.
+ */
+export const router = createBrowserRouter([
+  {
+    element: <PublicLayout />,
+    errorElement: <ErrorPage />,
+    // Affiché une fraction de seconde pendant le téléchargement d'une page « lazy ».
+    hydrateFallbackElement: <></>,
+    children: [
+      { index: true, element: <Accueil /> },
+      {
+        path: "voyages/:ref",
+        lazy: async () => ({ Component: (await import("./pages/public/Voyage")).Voyage }),
+      },
+      {
+        path: "reserver/:ref",
+        lazy: async () => ({ Component: (await import("./pages/public/Reserver")).Reserver }),
+      },
+      {
+        path: "mes-billets",
+        lazy: async () => ({ Component: (await import("./pages/public/MesBillets")).MesBillets }),
+      },
+      {
+        // Pages d'information : mêmes onglets en haut de page
+        lazy: async () => ({
+          Component: (await import("./pages/public/InformationLayout")).InformationLayout,
+        }),
+        children: [
+          {
+            path: "informations",
+            lazy: async () => ({
+              Component: (await import("./pages/public/Information")).Information,
+            }),
+          },
+          {
+            path: "informations/engagements",
+            lazy: async () => ({
+              Component: (await import("./pages/public/Engagements")).Engagements,
+            }),
+          },
+          {
+            path: "informations/avantages",
+            lazy: async () => ({
+              Component: (await import("./pages/public/Avantages")).Avantages,
+            }),
+          },
+          {
+            path: "informations/conditions",
+            lazy: async () => ({
+              Component: (await import("./pages/public/Conditions")).Conditions,
+            }),
+          },
+          {
+            path: "guide",
+            lazy: async () => ({ Component: (await import("./pages/public/Guide")).Guide }),
+          },
+        ],
+      },
+      { path: "*", element: <NotFound /> },
+    ],
+  },
+  {
+    path: "admin",
+    errorElement: <ErrorPage />,
+    hydrateFallbackElement: <></>,
+    lazy: async () => ({ Component: (await import("./pages/admin/Connexion")).Connexion }),
+  },
+]);

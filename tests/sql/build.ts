@@ -71,7 +71,7 @@ async function buildFresh(): Promise<PGlite> {
       await pg.exec(m.sql);
     } catch (e) {
       await pg.close();
-      throw new Error(`Migration ${m.name} : ${(e as Error).message}`);
+      throw new Error(`Migration ${m.name} : ${(e as Error).message}`, { cause: e });
     }
   }
   return pg;

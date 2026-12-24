@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEMO_TRIP } from "@/lib/content/demo-trip";
+import { DEMO_TRIP } from "./fixtures/demo-trip";
 import type { PublicTripDetail } from "@/lib/domain/public-types";
 import {
   depositPossible,

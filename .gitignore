@@ -3,11 +3,8 @@
 /.pnp
 .pnp.*
 
-# Next.js
-/.next/
-/out/
-/build
-next-env.d.ts
+# Site compilé
+/dist/
 *.tsbuildinfo
 
 # Tests
@@ -21,6 +18,11 @@ next-env.d.ts
 .env*
 !.env.example
 *.pem
+
+# Signature de l'application Android : JAMAIS dans Git, à sauvegarder à deux endroits
+keystore.properties
+*.jks
+*.keystore
 
 # Données exportées de l'ancien site (noms, téléphones, codes) : confidentielles
 /imports/

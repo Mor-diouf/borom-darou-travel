@@ -1,6 +1,7 @@
 legacy/
 node_modules/
-.next/
+dist/
+android/
 coverage/
 playwright-report/
 test-results/

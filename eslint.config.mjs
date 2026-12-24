@@ -1,41 +1,57 @@
-import { defineConfig, globalIgnores } from "eslint/config";
-import nextVitals from "eslint-config-next/core-web-vitals";
-import nextTs from "eslint-config-next/typescript";
+import js from "@eslint/js";
+import query from "@tanstack/eslint-plugin-query";
 import prettier from "eslint-config-prettier/flat";
+import reactHooks from "eslint-plugin-react-hooks";
+import reactRefresh from "eslint-plugin-react-refresh";
+import { defineConfig, globalIgnores } from "eslint/config";
+import globals from "globals";
+import ts from "typescript-eslint";
 
-const eslintConfig = defineConfig([
-  ...nextVitals,
-  ...nextTs,
-  prettier,
+export default defineConfig([
+  globalIgnores([
+    "dist/**",
+    "android/**",
+    "legacy/**",
+    "supabase/**",
+    "coverage/**",
+    "playwright-report/**",
+    "test-results/**",
+  ]),
+  js.configs.recommended,
+  ts.configs.recommended,
+  query.configs["flat/recommended"],
   {
-    // lib/domain reste pur (testable sans réseau) et hooks/ est côté navigateur :
-    // aucun accès au code serveur. Pour les composants clients, c'est
-    // « import "server-only" » dans lib/server qui bloque la compilation.
-    files: ["lib/domain/**/*.ts", "lib/env/**/*.ts", "hooks/**/*.ts"],
+    files: ["src/**/*.{ts,tsx}"],
+    extends: [reactHooks.configs.flat.recommended, reactRefresh.configs.vite],
+    languageOptions: { globals: globals.browser },
+  },
+  {
+    // Un composant shadcn/ui exporte aussi ses variantes (buttonVariants…).
+    files: ["src/components/ui/**/*.tsx"],
+    rules: { "react-refresh/only-export-components": "off" },
+  },
+  {
+    // src/lib/domain reste pur : ni React, ni Supabase, ni réseau. Il se teste seul.
+    files: ["src/lib/domain/**/*.ts"],
     rules: {
       "no-restricted-imports": [
         "error",
         {
           patterns: [
-            {
-              group: ["@/lib/server/*", "**/lib/server/*"],
-              message: "Code serveur uniquement : à appeler depuis une Server Action ou une route.",
-            },
+            "react",
+            "react-*",
+            "@supabase/*",
+            "@capacitor/*",
+            "@/lib/supabase",
+            "@/lib/rpc",
           ],
         },
       ],
     },
   },
-  globalIgnores([
-    ".next/**",
-    "out/**",
-    "build/**",
-    "next-env.d.ts",
-    "legacy/**",
-    "coverage/**",
-    "playwright-report/**",
-    "test-results/**",
-  ]),
+  {
+    files: ["scripts/**", "tests/**", "*.{ts,mjs}"],
+    languageOptions: { globals: globals.node },
+  },
+  prettier,
 ]);
-
-export default eslintConfig;

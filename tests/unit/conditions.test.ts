@@ -6,7 +6,7 @@ import {
   essentials,
   POLICY_VERSION,
   termsText,
-} from "@/lib/content/conditions";
+} from "@/content/conditions";
 
 const regles = {
   deposit_amount: 1500,

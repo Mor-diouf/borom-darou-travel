@@ -10,7 +10,7 @@ if (!existsSync(".env.test")) {
 }
 
 const env = parseEnv(readFileSync(".env.test", "utf8")) as Record<string, string | undefined>;
-const url = env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? "";
+const url = env.VITE_SUPABASE_URL?.trim() ?? "";
 const refAttendu = env.SUPABASE_TEST_PROJECT_REF?.trim() ?? "";
 const refUrl = /^https:\/\/([a-z0-9]{20})\.supabase\.co\/?$/.exec(url)?.[1];
 

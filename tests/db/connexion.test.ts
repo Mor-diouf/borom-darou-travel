@@ -3,8 +3,8 @@
 import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const anon = createClient(url, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+const url = process.env.VITE_SUPABASE_URL!;
+const anon = createClient(url, process.env.VITE_SUPABASE_ANON_KEY!, {
   auth: { persistSession: false },
 });
 const service = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
