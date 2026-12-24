@@ -30,5 +30,4 @@ if (estTest && valeurs.SUPABASE_TEST_PROJECT_REF?.trim() !== ref) {
 }
 
 console.log(`✓ ${fichier} : configuration valide (projet Supabase ${ref}).`);
-console.log(`  Lien Wave : ${r.env.VITE_WAVE_PAYMENT_URL ? "configuré" : "vide (bouton masqué)"}`);
 if (estTest) console.log("  Garde-fou des tests : OK");

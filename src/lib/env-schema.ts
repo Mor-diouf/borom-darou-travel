@@ -6,8 +6,6 @@ import { z } from "zod";
  * Le site, lui, lit src/lib/env.ts.
  */
 
-const vide = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
-
 const urlHttp = z
   .string({ error: "obligatoire" })
   .trim()
@@ -39,15 +37,6 @@ export const publicEnvSchema = z.object({
       error: "doit être la clé PUBLIQUE (sb_publishable_… ou l'ancienne clé « anon »)",
     }),
   VITE_SITE_URL: urlHttp,
-  VITE_WAVE_PAYMENT_URL: z.preprocess(
-    vide,
-    z
-      .string()
-      .trim()
-      .url({ error: "doit être une adresse web complète (https://…)" })
-      .refine((v) => v.startsWith("https://"), { error: "doit commencer par https://" })
-      .optional(),
-  ),
 });
 
 /** .env.test : en plus, la clé secrète du projet de TEST et son identifiant. */

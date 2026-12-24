@@ -42,5 +42,3 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# Scripts SQL générés pour l'éditeur SQL de Supabase (copies des migrations)
-/supabase/a-executer/

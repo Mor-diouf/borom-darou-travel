@@ -1,4 +1,4 @@
-// Cas 34 (tri des bus) et 37 (dates françaises), formats, codes et erreurs.
+// Dates françaises, montants, codes et messages d'erreur.
 import { describe, expect, it } from "vitest";
 
 import {
@@ -18,10 +18,9 @@ import {
   formatLongDateTime,
   formatShortDateTime,
 } from "@/lib/domain/time";
-import { busNumber, compareTrips } from "@/lib/domain/trips";
 
 describe("dates et montants", () => {
-  it("cas 37 : « Vendredi 1er janvier 2027 »", () => {
+  it("« Vendredi 1er janvier 2027 »", () => {
     expect(formatLongDateTime("2027-01-01T00:00:00Z")).toMatch(
       /^Vendredi 1er janvier 2027 à 00 h 00$/,
     );
@@ -40,31 +39,6 @@ describe("dates et montants", () => {
   it("montants en F CFA avec espaces insécables", () => {
     expect(formatMoney(8000).replace(/\s/g, " ")).toBe("8 000 F CFA");
     expect(formatMoney(8000)).not.toContain(" ");
-  });
-});
-
-describe("cas 34 : tri des bus", () => {
-  it("Bus 1, 2, 3, 10, 12", () => {
-    const d = new Date("2027-01-10T18:00:00Z");
-    const bus = ["Bus 10", "Bus 3", "Bus 12", "Bus 1", "Bus 2"].map((busLabel) => ({
-      busLabel,
-      departureAt: d,
-    }));
-    expect(bus.sort(compareTrips).map((b) => b.busLabel)).toEqual([
-      "Bus 1",
-      "Bus 2",
-      "Bus 3",
-      "Bus 10",
-      "Bus 12",
-    ]);
-    expect(busNumber("Retour")).toBeNull();
-  });
-
-  it("à numéro égal, le départ le plus proche d'abord ; sans numéro, à la fin", () => {
-    const a = { busLabel: "Bus 1", departureAt: new Date("2027-01-11T18:00:00Z") };
-    const b = { busLabel: "Bus 1", departureAt: new Date("2027-01-10T18:00:00Z") };
-    const c = { busLabel: "Navette", departureAt: new Date("2027-01-09T18:00:00Z") };
-    expect([a, c, b].sort(compareTrips)).toEqual([b, a, c]);
   });
 });
 
@@ -95,16 +69,16 @@ describe("code confidentiel", () => {
 
 describe("messages d'erreur", () => {
   it("traduit les codes, avec les détails utiles", () => {
-    expect(errorMessage("BDT_SEAT_TAKEN")).toMatch(/vient d'être prise/);
+    expect(errorMessage("BDT_BUS_FULL", { free_seats: 0 })).toBe("Ce bus est complet.");
+    expect(errorMessage("BDT_BUS_FULL", { free_seats: 1 })).toMatch(/qu'une place/);
+    expect(errorMessage("BDT_BUS_FULL", { free_seats: 2 })).toMatch(/que 2 places/);
     expect(
       errorMessage("BDT_FARE_CHANGED", { stop: "Kaolack", old_fare: 8000, new_fare: 8500 }),
     ).toMatch(/Kaolack.*8.500.*8.000/);
     expect(errorMessage("INCONNU")).toMatch(/erreur est survenue/);
-    expect(
-      parseDbError({ message: "BDT_INVALID_AMOUNT", details: '{"expected":[1500,8000]}' }),
-    ).toEqual({
-      code: "BDT_INVALID_AMOUNT",
-      details: { expected: [1500, 8000] },
+    expect(parseDbError({ message: "BDT_BUS_FULL", details: '{"free_seats":1}' })).toEqual({
+      code: "BDT_BUS_FULL",
+      details: { free_seats: 1 },
     });
   });
 });

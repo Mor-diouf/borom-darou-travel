@@ -13,12 +13,9 @@ const base = {
 
 describe("variables d'environnement", () => {
   it("accepte une configuration minimale et retire la barre finale", () => {
-    const r = validerEnv(publicEnvSchema, { ...base, VITE_WAVE_PAYMENT_URL: "  " });
+    const r = validerEnv(publicEnvSchema, base);
     expect(r.ok).toBe(true);
-    if (r.ok) {
-      expect(r.env.VITE_SITE_URL).toBe("http://localhost:3000");
-      expect(r.env.VITE_WAVE_PAYMENT_URL).toBeUndefined();
-    }
+    if (r.ok) expect(r.env.VITE_SITE_URL).toBe("http://localhost:3000");
   });
 
   it("refuse la clé secrète à la place de la clé publique", () => {
@@ -32,14 +29,6 @@ describe("variables d'environnement", () => {
 
   it("refuse une adresse qui n'est pas celle d'un projet Supabase", () => {
     const r = validerEnv(publicEnvSchema, { ...base, VITE_SUPABASE_URL: "https://exemple.com" });
-    expect(r.ok).toBe(false);
-  });
-
-  it("refuse un lien Wave non sécurisé", () => {
-    const r = validerEnv(publicEnvSchema, {
-      ...base,
-      VITE_WAVE_PAYMENT_URL: "http://pay.wave.com/m/x",
-    });
     expect(r.ok).toBe(false);
   });
 

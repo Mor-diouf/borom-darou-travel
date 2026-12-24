@@ -1,13 +1,14 @@
 /**
- * Les 13 conditions de voyage (reprises de legacy/app/rules.jsx).
- * Les montants et délais viennent des réglages au lieu d'être écrits en dur.
+ * Les 13 conditions de voyage (reprises de legacy/app/rules.jsx, adaptées à
+ * l'acompte unique). Les montants et délais viennent des réglages.
+ * À FAIRE RELIRE par l'organisateur en phase 4, avant leur affichage.
  * Mise en forme : **gras**, rendu par <RichText>.
  */
 import { formatMoney } from "@/lib/domain/money";
 import type { PublicSettings } from "@/lib/domain/public-types";
 
 /** Version des conditions enregistrée avec chaque réservation. */
-export const POLICY_VERSION = "BDT-13-v3";
+export const POLICY_VERSION = "BDT-13-v4";
 
 export type ConditionIcon =
   | "clock"
@@ -38,14 +39,13 @@ export interface ConditionGroup {
 
 type Regles = Pick<
   PublicSettings,
-  "deposit_amount" | "cancellation_fee" | "gathering_hours" | "notice_hours"
+  "deposit_amount" | "booking_expiry_hours" | "gathering_hours" | "notice_hours"
 >;
 
 const heures = (n: number) => `${n} heure${n > 1 ? "s" : ""}`;
 
 export function conditionGroups(s: Regles): ConditionGroup[] {
   const acompte = formatMoney(s.deposit_amount);
-  const retenue = formatMoney(s.cancellation_fee);
   const exemples = [8000, 8500];
   return [
     {
@@ -79,17 +79,17 @@ export function conditionGroups(s: Regles): ConditionGroup[] {
         {
           title: "Réservation par acompte",
           icon: "wallet",
-          body: `Si vous ne disposez pas encore de la totalité du tarif, versez **${acompte} par personne**. Pour un groupe, multipliez cet acompte par le nombre de passagers. Le solde de chacun dépend de sa destination.`,
+          body: `Pour réserver, versez **${acompte} par personne**. Pour un groupe, multipliez cet acompte par le nombre de passagers. Vos places sont gardées **${heures(s.booking_expiry_hours)}**, le temps que le responsable vérifie votre paiement. Sans validation dans ce délai, la réservation expire et les places sont libérées.`,
           example: {
             caption: "Exemples en F CFA",
-            head: ["Tarif", "Acompte", "Solde"],
+            head: ["Tarif", "Acompte", "Reste à payer"],
             rows: exemples.map((n) => [n, s.deposit_amount, n - s.deposit_amount]),
           },
         },
         {
-          title: "Délai de règlement du solde",
+          title: "Reste à payer le jour du départ",
           icon: "hourglass",
-          body: "Quel que soit votre arrêt, complétez votre paiement **au plus tard à l'échéance du solde indiquée pour votre bus** (en général 1 heure avant le départ). **Passé ce délai, si le solde reste impayé, le paiement du solde est suspendu. Votre place et votre acompte sont conservés. Contactez le responsable pour demander la réouverture du paiement, soumise à son autorisation.**",
+          body: "Le reste du tarif se paie **au responsable, le jour du départ**. Son montant dépend de votre arrêt et figure sur votre billet.",
         },
       ],
     },
@@ -99,25 +99,12 @@ export function conditionGroups(s: Regles): ConditionGroup[] {
         {
           title: "Empêchement et report de voyage",
           icon: "calendar",
-          body: `Prévenez le responsable **au moins ${heures(s.notice_hours)} avant le départ** pour permettre la réorganisation du voyage. En cas d'annulation tardive après paiement intégral, un report vers une prochaine caravane pourra être proposé selon les disponibilités. Si vous avez versé uniquement un acompte, vous le perdez. Des désistements multiples peuvent entraîner l'annulation de la caravane.`,
+          body: `Prévenez le responsable **au moins ${heures(s.notice_hours)} avant le départ** pour permettre la réorganisation du voyage. En cas d'empêchement signalé à temps, un report vers une prochaine caravane pourra être proposé selon les disponibilités. Des désistements multiples peuvent entraîner l'annulation de la caravane.`,
         },
         {
           title: "Annulation définitive et remboursement",
           icon: "coins",
-          body: `Si vous annulez définitivement votre voyage, une retenue de **${retenue} par personne** s'applique.${
-            s.cancellation_fee >= s.deposit_amount
-              ? " **L'acompte seul n'est donc pas remboursable en cas d'annulation volontaire.**"
-              : ""
-          }`,
-          example: {
-            caption: "Exemples en F CFA",
-            head: ["Versé", "Retenue", "Remboursé"],
-            rows: [...exemples, s.deposit_amount].map((n) => [
-              n,
-              Math.min(n, s.cancellation_fee),
-              Math.max(0, n - s.cancellation_fee),
-            ]),
-          },
+          body: `**L'acompte de ${acompte} n'est pas remboursable en cas d'annulation volontaire.** Si vous avez payé mais que votre réservation a expiré et que le bus s'est rempli entre-temps, vous choisissez entre une place dans un autre bus et le **remboursement de votre acompte**.`,
         },
         {
           title: "Dépassement de votre arrêt",
@@ -159,9 +146,9 @@ export function essentials(s: Regles): { label: string; value: string }[] {
   return [
     { label: "Rassemblement", value: `${s.gathering_hours} h avant le départ` },
     { label: "Acompte individuel", value: formatMoney(s.deposit_amount) },
-    { label: "Solde à régler", value: "Avant l'échéance du bus" },
+    { label: "Reste à payer", value: "Le jour du départ" },
     { label: "Empêchement à signaler", value: `Au moins ${s.notice_hours} h avant` },
-    { label: "Annulation volontaire", value: `${formatMoney(s.cancellation_fee)} retenus / pers.` },
+    { label: "Annulation volontaire", value: "Acompte non remboursé" },
     { label: "Arrêt dépassé par notre service", value: "Autre bus ou remboursement intégral" },
   ];
 }

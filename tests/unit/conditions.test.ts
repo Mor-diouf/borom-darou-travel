@@ -10,7 +10,7 @@ import {
 
 const regles = {
   deposit_amount: 1500,
-  cancellation_fee: 2000,
+  booking_expiry_hours: 4,
   gathering_hours: 2,
   notice_hours: 48,
 };
@@ -25,6 +25,7 @@ describe("conditions de voyage", () => {
   it("les montants et délais viennent des paramètres", () => {
     const texte = termsText({ ...regles, deposit_amount: 2500 }, "BDT");
     expect(texte).toMatch(/2[\s\u202f]?500/);
+    expect(termsText({ ...regles, booking_expiry_hours: 6 }, "BDT")).toContain("6 heures");
     expect(essentials(regles).map((e) => e.value)).toContain("Au moins 48 h avant");
   });
 

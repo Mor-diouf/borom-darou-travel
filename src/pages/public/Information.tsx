@@ -4,12 +4,13 @@ import { ButtonAnchor } from "@/components/ui/button";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { managerPhotoUrl, useSettings } from "@/hooks/useSettings";
 import { formatPhone, telUrl, whatsappUrl } from "@/lib/domain/identity";
-import { fullBrand } from "@/lib/domain/public-types";
+import { fullBrand, whatsappPhone } from "@/lib/domain/public-types";
 
 /** Fiche du responsable (DESIGN §3.7) : tout vient des réglages, rien n'est écrit en dur. */
 export function Information() {
   usePageTitle("Le responsable");
   const s = useSettings();
+  const whatsapp = whatsappPhone(s);
   const nom = [s.manager_first_name, s.manager_last_name].filter(Boolean).join(" ");
   const champs = [
     ["Nom", s.manager_last_name],
@@ -64,20 +65,20 @@ export function Information() {
 
           <div className="flex flex-wrap gap-2 pt-2">
             {s.contact_phone && (
-              <>
-                <ButtonAnchor href={telUrl(s.contact_phone)}>
-                  <Phone aria-hidden /> Appeler · {formatPhone(s.contact_phone)}
-                </ButtonAnchor>
-                <ButtonAnchor
-                  variant="light"
-                  href={whatsappUrl(
-                    s.contact_phone,
-                    `Bonjour. Je souhaite obtenir des renseignements sur les caravanes de ${fullBrand(s)}.`,
-                  )}
-                >
-                  <MessageCircle aria-hidden /> WhatsApp
-                </ButtonAnchor>
-              </>
+              <ButtonAnchor href={telUrl(s.contact_phone)}>
+                <Phone aria-hidden /> Appeler · {formatPhone(s.contact_phone)}
+              </ButtonAnchor>
+            )}
+            {whatsapp && (
+              <ButtonAnchor
+                variant="light"
+                href={whatsappUrl(
+                  whatsapp,
+                  `Bonjour. Je souhaite obtenir des renseignements sur les caravanes de ${fullBrand(s)}.`,
+                )}
+              >
+                <MessageCircle aria-hidden /> WhatsApp
+              </ButtonAnchor>
             )}
             {s.whatsapp_group_url && (
               <ButtonAnchor variant="outlineLight" href={s.whatsapp_group_url}>

@@ -2,34 +2,32 @@
  * Banc d'essai SQL : les migrations de supabase/migrations/ sont exécutées dans
  * PGlite (Postgres embarqué, en mémoire). Aucun réseau, aucun projet Supabase.
  *
- * Ce que Supabase fournit est remplacé par des bouchons minimaux (voir
- * build.ts) : rôles anon, authenticated et service_role, schémas auth et
- * storage, auth.uid() lu dans request.jwt.claim.sub comme sur Supabase.
+ * Ce que Supabase fournit est remplacé par des bouchons minimaux (build.ts) :
+ * rôles anon, authenticated et service_role, schémas auth et storage.
  *
- * Ce qui demande plusieurs connexions (concurrence) ou PostgREST est testé en
- * ligne (tests/db).
+ * Ce qui demande plusieurs connexions (concurrence) ou la vraie API est testé
+ * en ligne (tests/db).
  */
 import type { PGlite } from "@electric-sql/pglite";
 import { expect } from "vitest";
 
 import { openDatabase } from "./build";
 
-export type Role = "postgres" | "anon" | "authenticated" | "service_role";
+export type Role = "anon" | "authenticated" | "service_role";
 
+/** Celui qui appelle : un rôle de l'API, et son compte s'il est connecté. */
 export interface Actor {
   role: Role;
-  uid?: string | null;
+  uid?: string;
 }
 
-export const SERVICE: Actor = { role: "service_role" };
 export const ANON: Actor = { role: "anon" };
-export const SUPER: Actor = { role: "postgres" };
+export const SERVICE: Actor = { role: "service_role" };
 
-/** Erreur métier levée par une fonction SQL (« BDT_… »). */
-export interface DbError extends Error {
-  code?: string;
-  detail?: string;
-}
+/** Lien de paiement fictif : example.com est un domaine réservé aux exemples. */
+export const PAYMENT_URL = "https://example.com/paiement-de-test";
+
+const HOUR = 3_600_000;
 
 export class TestDb {
   private constructor(readonly pg: PGlite) {}
@@ -42,7 +40,7 @@ export class TestDb {
     await this.pg.close();
   }
 
-  /** Requête en super-utilisateur (préparation et contrôle des données). */
+  /** Requête avec tous les droits (préparation et contrôle des données). */
   async query<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
     return (await this.pg.query<T>(sql, params)).rows;
   }
@@ -53,25 +51,20 @@ export class TestDb {
     return rows[0] as T;
   }
 
-  /** Exécute une requête sous un rôle d'API, comme le ferait PostgREST. */
+  /** Requête sous un rôle de l'API, comme le ferait Supabase. */
   async as<T = Record<string, unknown>>(
     actor: Actor,
     sql: string,
     params: unknown[] = [],
   ): Promise<T[]> {
     return this.pg.transaction(async (tx) => {
-      if (actor.role !== "postgres") {
-        await tx.query(`select set_config('request.jwt.claim.sub', $1, true)`, [actor.uid ?? ""]);
-        await tx.exec(`set local role ${actor.role}`);
-      }
+      await tx.query(`select set_config('request.jwt.claim.sub', $1, true)`, [actor.uid ?? ""]);
+      await tx.exec(`set local role ${actor.role}`);
       return (await tx.query<T>(sql, params)).rows;
     });
   }
 
-  /**
-   * Appelle une fonction RPC `public.<name>` avec des arguments nommés et
-   * renvoie la valeur scalaire (jsonb décodé, uuid[] en tableau…).
-   */
+  /** Appelle une fonction `public.<name>` avec des arguments nommés. */
   async rpc<T = unknown>(
     actor: Actor,
     name: string,
@@ -79,13 +72,11 @@ export class TestDb {
   ): Promise<T> {
     const keys = Object.keys(args);
     const list = keys.map((k, i) => `${k} => $${i + 1}`).join(", ");
-    const values = keys.map((k) => {
-      const v = args[k];
-      return v !== null && typeof v === "object" && !Array.isArray(v) && !(v instanceof Date)
-        ? JSON.stringify(v)
-        : v;
-    });
-    const rows = await this.as<{ r: T }>(actor, `select public.${name}(${list}) as r`, values);
+    const rows = await this.as<{ r: T }>(
+      actor,
+      `select public.${name}(${list}) as r`,
+      keys.map((k) => args[k]),
+    );
     return rows[0]!.r;
   }
 
@@ -93,149 +84,81 @@ export class TestDb {
   // Jeux de données
   // ---------------------------------------------------------------------------
 
-  /** Crée un administrateur actif et renvoie son acteur (rôle authenticated). */
-  async admin(role: "owner" | "agent", name: string = role): Promise<Actor> {
-    const { id } = await this.one<{ id: string }>(
-      `insert into auth.users (id, email) values (gen_random_uuid(), $1 || '@test.local') returning id`,
-      [name + "-" + Math.random().toString(36).slice(2)],
-    );
-    await this.query(
-      `insert into public.admins (user_id, role, display_name) values ($1, $2, $3)`,
-      [id, role, name],
-    );
-    return { role: "authenticated", uid: id };
-  }
-
-  /** Utilisateur connecté qui n'est PAS administrateur. */
-  async stranger(): Promise<Actor> {
+  /** Compte connecté ; avec un rôle, il est inscrit dans l'équipe. */
+  async account(role?: "owner" | "agent", active = true): Promise<Actor & { uid: string }> {
     const { id } = await this.one<{ id: string }>(
       `insert into auth.users (id) values (gen_random_uuid()) returning id`,
     );
+    if (role) {
+      await this.query(
+        `insert into public.admins (user_id, role, display_name, is_active) values ($1, $2, $3, $4)`,
+        [id, role, `Test ${role}`, active],
+      );
+    }
     return { role: "authenticated", uid: id };
   }
 
-  /**
-   * Voyage publié créé par admin_create_trip. Par défaut : départ dans 3 jours
-   * à 18:00 UTC (= Dakar), échéances à départ − 1 h.
-   */
-  async trip(owner: Actor, opts: Partial<TripOptions> = {}): Promise<Trip> {
-    const departure = opts.departureAt ?? new Date(Date.now() + 3 * 86_400_000);
-    const { id } = await this.rpc<{ id: string }>(owner, "admin_create_trip", {
-      p_payload: {
-        bus_label: opts.bus ?? `Bus ${Math.floor(Math.random() * 1e6)}`,
-        origin: opts.origin ?? "Ziguinchor",
-        departure_at: departure.toISOString(),
-        capacity: opts.capacity ?? 60,
-        is_published: opts.published ?? true,
-        ...opts.extra,
-      },
-    });
-    return this.loadTrip(id);
-  }
-
-  async loadTrip(id: string): Promise<Trip> {
-    const stops = await this.query<{ id: string; name: string; fare: number; position: number }>(
-      `select id, name, fare, position from public.trip_stops where trip_id = $1 order by position`,
-      [id],
+  /** Voyage publié, avec les arrêts et points du modèle. Départ dans 3 jours par défaut. */
+  async trip(o: Partial<TripOptions> = {}): Promise<string> {
+    const origin = o.origin ?? "Ziguinchor";
+    const depart = new Date(Date.now() + (o.inHours ?? 72) * HOUR);
+    const cloture = new Date(depart.getTime() - (o.closesHoursBefore ?? 1) * HOUR);
+    const { id } = await this.one<{ id: string }>(
+      `insert into public.trips (bus_label, origin, departure_at, boarding_time,
+         registration_closes_at, capacity, payment_url, is_published)
+       values ($1, $2, $3, '17:30', $4, $5, $6, $7) returning id`,
+      [
+        o.bus ?? `Bus ${Math.floor(Math.random() * 1e6)}`,
+        origin,
+        depart.toISOString(),
+        cloture.toISOString(),
+        o.capacity ?? 60,
+        o.paymentUrl === undefined ? PAYMENT_URL : o.paymentUrl,
+        o.published ?? true,
+      ],
     );
-    const points = await this.query<{ id: string; stop_id: string | null; name: string }>(
-      `select id, stop_id, name from public.boarding_points where trip_id = $1 order by stop_id nulls first, position`,
-      [id],
+    await this.query(
+      `insert into public.trip_stops (trip_id, position, name, fare)
+       select $1, position, name, fare from public.route_template_stops where origin = $2`,
+      [id, origin],
     );
-    const t = await this.one<{ version: number; origin: string }>(
-      `select version, origin from public.trips where id = $1`,
-      [id],
+    await this.query(
+      `insert into public.boarding_points (trip_id, stop_id, name, position)
+       select $1, s.id, p.name, p.position
+       from public.route_template_points p
+       left join public.trip_stops s on s.trip_id = $1 and s.name = p.stop_name
+       where p.origin = $2`,
+      [id, origin],
     );
-    const stop = (name: string) => {
-      const s = stops.find((x) => x.name === name);
-      if (!s) throw new Error(`Arrêt inconnu : ${name}`);
-      return s;
-    };
-    const pointFor = (stopName: string, pointName?: string) => {
-      const s = stop(stopName);
-      const candidates = points.filter((p) =>
-        t.origin === "Ziguinchor" ? p.stop_id === null : p.stop_id === s.id,
-      );
-      const p = pointName ? candidates.find((c) => c.name === pointName) : candidates[0];
-      if (!p) throw new Error(`Point inconnu pour ${stopName}`);
-      return p;
-    };
-    return { id, version: t.version, origin: t.origin, stops, points, stop, pointFor };
+    return id;
   }
 
-  /** Fiche de réservation prête à l'emploi (arrêt Kaolack par défaut). */
-  row(
-    trip: Trip,
-    name: string,
-    phone: string,
-    opts: { stop?: string; point?: string; seat?: number } = {},
-  ) {
-    const stopName = opts.stop ?? (trip.origin === "Ziguinchor" ? "Kaolack" : "Dakar");
-    const s = trip.stop(stopName);
-    return {
-      full_name: name,
-      phone,
-      stop_id: s.id,
-      boarding_point_id: trip.pointFor(stopName, opts.point).id,
-      fare: s.fare,
-      ...(opts.seat ? { requested_seat: opts.seat } : {}),
-    };
-  }
-
-  /** Réservation par le serveur Next (service_role). */
-  async reserve(
-    trip: Trip,
-    rows: ReturnType<TestDb["row"]>[],
-    opts: Partial<{
-      plan: "full" | "deposit";
-      method: string;
-      expectWaitlist: boolean;
-      extra: object;
-    }> = {},
-  ): Promise<Reservation> {
-    const first = rows[0]!;
-    return this.rpc<Reservation>(SERVICE, "passenger_reserve", {
-      p_payload: {
-        trip_id: trip.id,
-        booker_name: first.full_name,
-        booker_phone: first.phone,
-        method: opts.method ?? "wave",
-        plan: opts.plan ?? "full",
-        policy_version: "BDT-13-v2",
-        terms_text: "Conditions de test",
-        accept: true,
-        collective_consent: rows.length > 1,
-        expect_waitlist: opts.expectWaitlist ?? false,
-        passengers: rows,
-        ...opts.extra,
-      },
-    });
-  }
-
-  /** Versement vérifié par un admin. */
-  async pay(
-    admin: Actor,
-    booking: string,
-    allocations: { passenger_id: string; amount: number }[],
-    opts: Partial<{ reference: string; paidAt: Date; method: string; declarationId: string }> = {},
-  ): Promise<PaymentResult> {
-    return this.rpc<PaymentResult>(admin, "admin_record_payment", {
-      p_booking_id: booking,
-      p_method: opts.method ?? "wave",
-      p_reference: opts.reference ?? `REF-${Math.random().toString(36).slice(2, 12)}`,
-      p_paid_at: (opts.paidAt ?? new Date()).toISOString(),
-      p_allocations: allocations as unknown as object,
-      p_declaration_id: opts.declarationId ?? null,
-    });
-  }
-
-  async passenger(id: string): Promise<PassengerRow> {
-    return this.one<PassengerRow>(
-      `select p.*, private.status_of(p.id) as status,
-              (select s.seat_no from public.trip_seats s where s.passenger_id = p.id) as seat_no
-       from public.passengers p where p.id = $1`,
-      [id],
+  /** Réservation d'un passager, écrite directement. Expire dans 4 h par défaut. */
+  async passenger(tripId: string, o: Partial<PassengerOptions> = {}): Promise<PassengerIds> {
+    const name = o.name ?? "Awa Diop";
+    const phone = o.phone ?? "771234567";
+    const state = o.state ?? "pending";
+    const { id: booking } = await this.one<{ id: string }>(
+      `insert into public.bookings (trip_id, booker_name, booker_phone, code_hash,
+         policy_version, terms_text, consent_mode)
+       values ($1, $2, $3, 'empreinte-secrete', 'TEST', 'Conditions de test', 'self') returning id`,
+      [tripId, name, phone],
     );
+    const { id } = await this.one<{ id: string }>(
+      `insert into public.passengers (booking_id, trip_id, full_name, phone, stop_id,
+         boarding_point_id, price, deposit_amount, paid_amount, state, expires_at,
+         seat_no, confirmed_at, cancelled_at)
+       select $1, $2, $3, $4, s.id, b.id, s.fare, 1500,
+              case when $5 = 'confirmed' then 1500 else 0 end, $5::public.passenger_state,
+              now() + make_interval(secs => $6), $7,
+              case when $5 = 'confirmed' then now() end, case when $5 = 'cancelled' then now() end
+       from public.trip_stops s, public.boarding_points b
+       where s.trip_id = $2 and s.name = 'Kaolack' and b.trip_id = $2
+       limit 1
+       returning id`,
+      [booking, tripId, name, phone, state, o.expiresInSeconds ?? 4 * 3600, o.seat ?? null],
+    );
+    return { booking, passenger: id };
   }
 
   async freeSeats(tripId: string): Promise<number> {
@@ -246,78 +169,48 @@ export class TestDb {
 export interface TripOptions {
   bus: string;
   origin: "Ziguinchor" | "Dakar";
-  departureAt: Date;
+  /** Départ dans … heures (négatif = déjà parti). */
+  inHours: number;
+  closesHoursBefore: number;
   capacity: number;
   published: boolean;
-  extra: Record<string, unknown>;
+  paymentUrl: string | null;
 }
 
-export interface Trip {
-  id: string;
-  version: number;
-  origin: string;
-  stops: { id: string; name: string; fare: number; position: number }[];
-  points: { id: string; stop_id: string | null; name: string }[];
-  stop(name: string): { id: string; name: string; fare: number; position: number };
-  pointFor(
-    stopName: string,
-    pointName?: string,
-  ): { id: string; stop_id: string | null; name: string };
+export interface PassengerOptions {
+  name: string;
+  phone: string;
+  state: "pending" | "confirmed" | "refused" | "cancelled";
+  /** Négatif = déjà expirée. */
+  expiresInSeconds: number;
+  seat: number;
 }
 
-export interface Reservation {
-  booking_id: string;
-  code: string;
-  waitlisted: boolean;
-  pay_until: string | null;
-  passengers: { id: string; requested_seat: number | null }[];
+export interface PassengerIds {
+  booking: string;
+  passenger: string;
 }
 
-export interface PaymentResult {
-  ok: boolean;
-  error?: string;
-  payment_id?: string;
-  total?: number;
-  results?: { passenger_id: string; seat_no: number | null; outcome: string; kind: string }[];
-  warnings?: string[];
-}
-
-export interface PassengerRow {
-  id: string;
-  booking_id: string;
-  trip_id: string;
-  full_name: string;
-  state: string;
-  status: string;
-  paid_amount: number;
-  price: number;
-  credit: number;
-  seat_no: number | null;
-  requested_seat: number | null;
-  pay_until: Date | null;
-  claim_at: Date | null;
-  boarded_at: Date | null;
-}
-
-/** Vérifie qu'une promesse échoue avec le code métier attendu. */
-export async function expectBdt(p: Promise<unknown>, code: string): Promise<DbError> {
+/** Vérifie qu'une promesse échoue avec ce code d'erreur Postgres. */
+async function expectSqlState(p: Promise<unknown>, code: string, what: string): Promise<Error> {
   try {
     await p;
   } catch (e) {
-    const err = e as DbError;
-    expect(err.message).toBe(code);
-    return err;
+    expect((e as { code?: string }).code, (e as Error).message).toBe(code);
+    return e as Error;
   }
-  throw new Error(`Erreur ${code} attendue, mais l'appel a réussi`);
+  throw new Error(`${what} attendu, mais la requête a réussi`);
 }
 
-/** Vérifie qu'une promesse échoue faute de droits Postgres (42501). */
-export async function expectDenied(p: Promise<unknown>): Promise<void> {
-  try {
-    await p;
-  } catch (e) {
-    expect((e as DbError).code).toBe("42501");
-    return;
-  }
-  throw new Error("Refus d'accès attendu, mais l'appel a réussi");
+/** Refus faute de droits. */
+export const expectDenied = (p: Promise<unknown>) => expectSqlState(p, "42501", "Refus d'accès");
+
+/** Refus par une contrainte « check », dont on vérifie le nom. */
+export async function expectCheck(p: Promise<unknown>, constraint: string): Promise<void> {
+  const e = await expectSqlState(p, "23514", "Refus de la contrainte");
+  expect(e.message).toContain(constraint);
 }
+
+/** Refus d'un doublon (index unique). */
+export const expectDuplicate = (p: Promise<unknown>) =>
+  expectSqlState(p, "23505", "Refus du doublon");

@@ -1,10 +1,10 @@
 -- =============================================================================
 -- 0002 — Administrateurs, réglages, modèles d'itinéraires
--- ARCHITECTURE §4.4 et §4.5
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
--- Administrateurs (Supabase Auth + rôle)
+-- Administrateurs : un compte Supabase Auth + un rôle
+--   owner : tout ;  agent : valider, transférer, scanner (pas d'annulation).
 -- -----------------------------------------------------------------------------
 create table public.admins (
   user_id      uuid primary key references auth.users on delete cascade,
@@ -14,14 +14,13 @@ create table public.admins (
   created_at   timestamptz not null default now(),
   updated_at   timestamptz not null default now()
 );
-comment on table public.admins is
-  'Comptes autorisés à l''administration. Au moins un owner actif doit exister (contrôlé par la fonction de gestion de l''équipe).';
 
 create trigger admins_touch before update on public.admins
   for each row execute function private.touch_updated_at();
 
--- Admin actif ? (utilisé par les politiques RLS et les fonctions)
-create or replace function private.is_admin()
+-- L'utilisateur connecté est-il un admin actif ? un owner actif ?
+-- (utilisées par les règles de lecture, migration 0007)
+create function private.is_admin()
 returns boolean
 language sql
 stable
@@ -34,7 +33,7 @@ as $$
   );
 $$;
 
-create or replace function private.is_owner()
+create function private.is_owner()
 returns boolean
 language sql
 stable
@@ -48,7 +47,9 @@ as $$
 $$;
 
 -- -----------------------------------------------------------------------------
--- Réglages publics (une seule ligne, lisible par tous via une fonction)
+-- Réglages : UNE seule ligne (id = 1), modifiable par l'owner dans l'admin.
+-- Tout est lisible par le public (get_public_settings) : n'y mettre aucun secret.
+-- Le lien de paiement n'est pas ici : il se saisit dans chaque voyage (trips).
 -- -----------------------------------------------------------------------------
 create table public.public_settings (
   id                     smallint primary key default 1 check (id = 1),
@@ -58,7 +59,7 @@ create table public.public_settings (
   brand_suffix           text not null default 'UASZ' check (length(brand_suffix) <= 30),
   tagline                text not null default 'Caravanes étudiantes' check (length(tagline) <= 80),
 
-  -- Identité du responsable
+  -- Organisateur
   manager_last_name      text check (length(manager_last_name) <= 60),
   manager_first_name     text check (length(manager_first_name) <= 60),
   manager_role           text check (length(manager_role) <= 120),
@@ -67,33 +68,35 @@ create table public.public_settings (
   manager_field          text check (length(manager_field) <= 120),
   manager_residence      text check (length(manager_residence) <= 120),
   manager_city           text check (length(manager_city) <= 60),
-  manager_photo_path     text,   -- chemin dans le bucket Storage « public-assets »
+  manager_photo_path     text,   -- chemin du fichier dans Storage « public-assets »
   photo_focus_y          smallint not null default 35 check (photo_focus_y between 0 and 100),
   photo_zoom             numeric(3,2) not null default 1 check (photo_zoom between 1 and 2),
 
   -- Contacts
-  contact_phone          text check (contact_phone ~ '^[0-9]{9}$'),
+  contact_phone          text check (contact_phone ~ '^[0-9]{9}$'),    -- bouton « Appeler »
+  whatsapp_phone         text check (whatsapp_phone ~ '^[0-9]{9}$'),   -- bouton « WhatsApp » ; vide = contact_phone
   whatsapp_group_url     text check (whatsapp_group_url ~ '^https://'),
   meeting_point_maps_url text check (meeting_point_maps_url ~ '^https://'),
 
-  -- Paiement manuel
+  -- Paiement par un autre moyen que le lien du voyage
   orange_money_number    text check (orange_money_number ~ '^[0-9]{9}$'),
   mixx_number            text check (mixx_number ~ '^[0-9]{9}$'),
 
-  -- Textes (null = texte par défaut de l'application)
+  -- Textes (vide = texte prévu dans l'application)
   commitments_text       text check (length(commitments_text) <= 4000),
   advantages_text        text check (length(advantages_text) <= 4000),
   advantages_image_url   text check (advantages_image_url ~ '^https://'),
   advantages_video_url   text check (advantages_video_url ~ '^https://'),
 
-  -- Règles globales : copiées dans chaque NOUVEAU voyage (un changement ici
-  -- ne modifie pas les voyages existants).
+  -- Règles. Un changement ne touche que les réservations SUIVANTES.
   deposit_amount         int not null default 1500 check (deposit_amount > 0),
-  cancellation_fee       int not null default 1500 check (cancellation_fee >= 0),
-  payment_window_minutes smallint not null default 5 check (payment_window_minutes between 1 and 60),
+  booking_expiry_hours   smallint not null default 4 check (booking_expiry_hours between 1 and 72),
   max_seats_per_booker   smallint not null default 5 check (max_seats_per_booker between 1 and 10),
   gathering_hours        smallint not null default 2 check (gathering_hours between 0 and 24),
   notice_hours           smallint not null default 12 check (notice_hours between 0 and 72),
+
+  -- WhatsApp automatique (phase 6). Éteint : les options sont masquées.
+  whatsapp_enabled       boolean not null default false,
 
   updated_at             timestamptz not null default now(),
   updated_by             uuid
@@ -103,24 +106,8 @@ create trigger public_settings_touch before update on public.public_settings
   for each row execute function private.touch_updated_at();
 
 -- -----------------------------------------------------------------------------
--- Réglages privés (administrateurs uniquement)
--- -----------------------------------------------------------------------------
-create table public.private_settings (
-  id                      smallint primary key default 1 check (id = 1),
-  admin_whatsapp_phone    text check (admin_whatsapp_phone ~ '^[0-9]{9}$'),
-  whatsapp_alerts_enabled boolean not null default false,
-  code_delivery_enabled   boolean not null default false,
-  daily_summary_enabled   boolean not null default false,   -- v2
-  daily_summary_time      time not null default '21:00',     -- heure de Dakar (v2)
-  updated_at              timestamptz not null default now(),
-  updated_by              uuid
-);
-
-create trigger private_settings_touch before update on public.private_settings
-  for each row execute function private.touch_updated_at();
-
--- -----------------------------------------------------------------------------
--- Modèles d'itinéraires : grilles proposées à la création d'un voyage
+-- Modèles d'itinéraires : arrêts, tarifs et points recopiés dans chaque
+-- nouveau voyage. Modifier un modèle ne change pas les voyages existants.
 -- -----------------------------------------------------------------------------
 create table public.route_templates (
   origin                public.trip_origin primary key,
@@ -137,11 +124,10 @@ create table public.route_template_stops (
 create unique index route_template_stops_name_uq
   on public.route_template_stops (origin, lower(btrim(name)));
 
--- Points d'embarquement par défaut.
---  • stop_name null : point au départ de l'origine (voyages depuis Ziguinchor).
---  • sinon : points précis d'un arrêt de montée (voyages depuis Dakar).
--- Un arrêt de montée sans point déclaré ici reçoit, à la création du voyage,
--- un point unique portant le nom de l'arrêt.
+-- Points d'embarquement.
+--   stop_name vide  : lieu de départ de la ville d'origine (depuis Ziguinchor) ;
+--   stop_name rempli : lieu précis d'un arrêt de montée (depuis Dakar).
+-- Un arrêt de montée sans point reçoit un point à son propre nom.
 create table public.route_template_points (
   id        bigint generated always as identity primary key,
   origin    public.trip_origin not null references public.route_templates on delete cascade,

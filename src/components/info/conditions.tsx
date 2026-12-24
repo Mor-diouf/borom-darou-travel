@@ -126,10 +126,8 @@ export function Conditions({ settings }: { settings: PublicSettings }) {
       ))}
 
       <p className="text-sm text-muted-foreground">
-        Le premier paiement doit être effectué dans les {settings.payment_window_minutes} minutes
-        qui suivent la réservation. Seul un versement vérifié confirme une place disponible. En
-        liste d&apos;attente, attendez les instructions du responsable. Conservez votre code pour «
-        Mes billets ».
+        Une place n&apos;est acquise qu&apos;après la validation de votre acompte par le
+        responsable. Conservez votre code : avec votre numéro, il ouvre « Mes billets ».
       </p>
 
       <div className="rounded-xl bg-navy-900 p-5 text-center text-white">

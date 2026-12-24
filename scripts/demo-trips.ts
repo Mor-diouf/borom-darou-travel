@@ -1,120 +1,66 @@
 /**
- * Départs de DÉMONSTRATION pour essayer le portail public avant l'existence
- * de l'administration (Phase 5) :
+ * Départs de DÉMONSTRATION, pour essayer le site avant que l'administration
+ * existe (phase 5) :
  *
  *   npm run demo:creer      → crée 2 départs publiés « DÉMO-… » (aller et retour)
- *   npm run demo:supprimer  → supprime tous les départs « DÉMO-… » et leurs réservations
+ *   npm run demo:supprimer  → supprime les départs « DÉMO-… » et leurs réservations
  *
  * Utilise .env.test. Refuse de tourner si l'adresse ne correspond pas à
  * SUPABASE_TEST_PROJECT_REF : jamais en production.
  */
-import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 
 import { createClient } from "@supabase/supabase-js";
 
+import { testEnvSchema, validerEnv } from "../src/lib/env-schema";
+import { creerVoyage, supprimerVoyages } from "./voyage-test";
+
 const PREFIXE = "DÉMO-";
+const JOUR = 86_400_000;
 
-function lireEnv(fichier: string): Record<string, string | undefined> {
-  if (!existsSync(fichier)) throw new Error(`Fichier ${fichier} introuvable.`);
-  return parseEnv(readFileSync(fichier, "utf8")) as Record<string, string | undefined>;
-}
-
-const env = lireEnv(".env.test");
-const refTest = env.SUPABASE_TEST_PROJECT_REF?.trim();
-const url = env.VITE_SUPABASE_URL?.trim().replace(/\/+$/, "") ?? "";
-const ref = /^https:\/\/([a-z0-9]{20})\.supabase\.co/.exec(url)?.[1];
-if (!ref || !refTest || ref !== refTest) {
+if (!existsSync(".env.test")) throw new Error("Fichier .env.test introuvable.");
+const r = validerEnv(testEnvSchema, parseEnv(readFileSync(".env.test", "utf8")));
+if (!r.ok) throw new Error(`.env.test à corriger : ${r.erreurs.join(" ; ")}`);
+if (r.env.VITE_SUPABASE_URL !== `https://${r.env.SUPABASE_TEST_PROJECT_REF}.supabase.co`) {
   throw new Error(
-    "Arrêt par sécurité : l'adresse Supabase de .env.test doit être celle du projet de test (SUPABASE_TEST_PROJECT_REF).",
+    "Arrêt par sécurité : l'adresse Supabase de .env.test n'est pas celle du projet de test.",
   );
 }
+const service = createClient(r.env.VITE_SUPABASE_URL, r.env.SUPABASE_SERVICE_ROLE_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
 
-const opts = { auth: { persistSession: false, autoRefreshToken: false } };
-const service = createClient(url, env.SUPABASE_SERVICE_ROLE_KEY!, opts);
+/** Dans `jours` jours, à cette heure de Dakar (= UTC). */
+function depart(jours: number, heure: number, minute: number): Date {
+  const d = new Date(Date.now() + jours * JOUR);
+  d.setUTCHours(heure, minute, 0, 0);
+  return d;
+}
 
 async function creer() {
-  // Compte owner temporaire : admin_create_trip exige un administrateur connecté.
-  const email = `demo-${randomUUID()}@example.com`;
-  const password = `Demo-${randomUUID()}`;
-  const { data: u, error: e1 } = await service.auth.admin.createUser({
-    email,
-    password,
-    email_confirm: true,
-  });
-  if (e1) throw e1;
-  try {
-    const { error: e2 } = await service
-      .from("admins")
-      .insert({ user_id: u.user.id, role: "owner", display_name: "Démonstration" });
-    if (e2) throw e2;
-    const owner = createClient(url, env.VITE_SUPABASE_ANON_KEY!, opts);
-    const { error: e3 } = await owner.auth.signInWithPassword({ email, password });
-    if (e3) throw e3;
-
-    const jour = 86_400_000;
-    for (const [origin, dans, capacite] of [
-      ["Ziguinchor", 7, 20],
-      ["Dakar", 9, 12],
-    ] as const) {
-      const depart = new Date(Math.floor((Date.now() + dans * jour) / 3_600_000) * 3_600_000);
-      depart.setUTCHours(origin === "Ziguinchor" ? 19 : 17, 30, 0, 0);
-      const { data, error } = await owner.rpc("admin_create_trip", {
-        p_payload: {
-          bus_label: `${PREFIXE}${origin === "Ziguinchor" ? "Bus 1" : "Bus 2"}`,
-          origin,
-          departure_at: depart.toISOString(),
-          capacity: capacite,
-          is_published: true,
-        },
-      });
-      if (error) throw new Error(`${error.message} ${error.details ?? ""}`);
-      console.log(
-        `✓ Départ créé : ${origin}, ${capacite} places → /voyages/${(data as { id: string }).id}`,
-      );
-    }
-  } finally {
-    await service.from("admins").delete().eq("user_id", u.user.id);
-    await service.auth.admin.deleteUser(u.user.id);
+  for (const v of [
+    {
+      bus: `${PREFIXE}Bus 1`,
+      origin: "Ziguinchor",
+      depart: depart(7, 19, 30),
+      capacite: 20,
+    } as const,
+    { bus: `${PREFIXE}Bus 2`, origin: "Dakar", depart: depart(9, 17, 30), capacite: 12 } as const,
+  ]) {
+    const id = await creerVoyage(service, v);
+    console.log(`✓ ${v.bus} depuis ${v.origin}, ${v.capacite} places → /voyages/${id}`);
   }
 }
 
 async function supprimer() {
-  const { data: trips, error } = await service
-    .from("trips")
-    .select("id, bus_label")
-    .like("bus_label", `${PREFIXE}%`);
-  if (error) throw error;
-  const ids = (trips ?? []).map((t) => t.id as string);
-  if (!ids.length) return console.log("Aucun départ de démonstration.");
-
-  const { data: ps } = await service.from("passengers").select("id, booking_id").in("trip_id", ids);
-  const pids = (ps ?? []).map((p) => p.id as string);
-  const bids = [...new Set((ps ?? []).map((p) => p.booking_id as string))];
-  await service
-    .from("trip_seats")
-    .update({ passenger_id: null, assigned_at: null })
-    .in("trip_id", ids);
-  if (pids.length) {
-    await service.from("payment_allocations").delete().in("passenger_id", pids);
-    await service.from("refunds").delete().in("passenger_id", pids);
-    await service.from("declaration_passengers").delete().in("passenger_id", pids);
-    await service.from("passenger_moves").delete().in("passenger_id", pids);
-  }
-  if (bids.length) {
-    await service.from("payments").delete().in("booking_id", bids);
-    await service.from("payment_declarations").delete().in("booking_id", bids);
-  }
-  await service.from("notifications").delete().in("trip_id", ids);
-  if (pids.length) await service.from("passengers").delete().in("id", pids);
-  if (bids.length) {
-    await service.from("notifications").delete().in("booking_id", bids);
-    await service.from("bookings").delete().in("id", bids);
-  }
-  const { error: e } = await service.from("trips").delete().in("id", ids);
-  if (e) throw e;
-  console.log(`✓ ${ids.length} départ(s) de démonstration supprimé(s), avec leurs réservations.`);
+  const { data, error } = await service.from("trips").select("id").like("bus_label", `${PREFIXE}%`);
+  if (error) throw new Error(error.message);
+  await supprimerVoyages(
+    service,
+    data.map((t) => t.id as string),
+  );
+  console.log(`✓ ${data.length} départ(s) de démonstration supprimé(s).`);
 }
 
 const commande = process.argv[2];

@@ -1,19 +1,17 @@
 /**
- * Calculs de l'assistant de réservation (côté navigateur), mêmes règles que
- * passenger_reserve() : points valides par arrêt, montants, acompte possible,
- * contrôle des fiches avant envoi. Module pur, testé dans tests/unit/wizard.test.ts.
+ * Calculs de l'assistant de réservation : points possibles pour un arrêt,
+ * montants, contrôle des fiches avant l'envoi. La base refait tous ces
+ * contrôles ; ici, ils servent à répondre tout de suite à l'étudiant.
  */
-import { isValidPhone, normalizeName, normalizePhone } from "./identity";
-import { amountToPayNow, depositAvailable } from "./payments";
+import { remainingToPay } from "./deposit";
+import { identityKey, isValidPhone, normalizePhone } from "./identity";
 import type { PublicBoardingPoint, PublicTripDetail } from "./public-types";
-import type { PaymentPlan } from "./types";
 
 export interface WizardRow {
   fullName: string;
   phone: string;
   stopId: string;
   boardingPointId: string;
-  requestedSeat: number | null;
 }
 
 export const emptyRow = (): WizardRow => ({
@@ -21,7 +19,6 @@ export const emptyRow = (): WizardRow => ({
   phone: "",
   stopId: "",
   boardingPointId: "",
-  requestedSeat: null,
 });
 
 /** Points de montée valides : lieu de départ (Ziguinchor) ou points de l'arrêt (Dakar). */
@@ -53,33 +50,18 @@ export function fareOf(trip: Pick<PublicTripDetail, "stops">, stopId: string): n
   return trip.stops.find((s) => s.id === stopId)?.fare ?? 0;
 }
 
+/** Total des tarifs, acompte à payer maintenant, reste à payer le jour du départ. */
 export function totals(
-  trip: Pick<PublicTripDetail, "stops" | "deposit_amount">,
+  trip: Pick<PublicTripDetail, "stops">,
   rows: WizardRow[],
-  plan: PaymentPlan,
+  deposit: number,
 ): { total: number; payNow: number; later: number } {
   const fares = rows.map((r) => fareOf(trip, r.stopId));
-  const total = fares.reduce((a, b) => a + b, 0);
-  const payNow = fares.reduce(
-    (a, price) => a + amountToPayNow({ price, paid: 0 }, plan, trip.deposit_amount),
-    0,
-  );
-  return { total, payNow, later: total - payNow };
-}
-
-export function depositPossible(
-  trip: Pick<PublicTripDetail, "stops" | "deposit_amount" | "deposit_deadline">,
-  rows: WizardRow[],
-  waitlist: boolean,
-  now: Date,
-): boolean {
-  return depositAvailable({
-    now,
-    depositDeadline: new Date(trip.deposit_deadline),
-    waitlisted: waitlist,
-    fares: rows.map((r) => fareOf(trip, r.stopId)).filter((f) => f > 0),
-    depositAmount: trip.deposit_amount,
-  });
+  return {
+    total: fares.reduce((n, f) => n + f, 0),
+    payNow: rows.length * deposit,
+    later: fares.reduce((n, price) => n + remainingToPay({ price, deposit, paid: 0 }), 0),
+  };
 }
 
 /** Erreur de chaque fiche (null si la fiche est complète). */
@@ -96,20 +78,9 @@ export function rowErrors(
     if (!pointsForStop(trip, r.stopId).some((p) => p.id === r.boardingPointId)) {
       return "Choisissez le point d'embarquement.";
     }
-    const cle = `${normalizePhone(r.phone)}|${normalizeName(nom)}`;
+    const cle = identityKey(r.phone, nom);
     if (vus.has(cle)) return "Ce passager figure deux fois dans le groupe.";
     vus.add(cle);
     return null;
   });
-}
-
-/** Sièges demandés qui ne sont plus libres sur le plan (après actualisation). */
-export function staleSeatRequests(
-  trip: Pick<PublicTripDetail, "seats">,
-  rows: WizardRow[],
-): number[] {
-  const libres = new Set(
-    trip.seats.filter((s) => s.state === "free" || s.state === "requested").map((s) => s.seat_no),
-  );
-  return rows.map((r) => r.requestedSeat).filter((s): s is number => s !== null && !libres.has(s));
 }

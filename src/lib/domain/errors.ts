@@ -1,18 +1,23 @@
 /**
- * Codes d'erreur métier levés par les fonctions SQL (« BDT_… ») et messages
- * français affichés à l'utilisateur. Un code inconnu donne un message neutre.
+ * Codes d'erreur renvoyés par les fonctions SQL (« BDT_… ») et message français
+ * affiché. Un code inconnu donne un message neutre. Le test error-codes vérifie
+ * que chaque code écrit dans les migrations a bien son message ici.
  */
 import { formatMoney } from "./money";
 
 export const ERROR_MESSAGES = {
+  // Accès
   BDT_FORBIDDEN: "Accès réservé à l'équipe. Connectez-vous à nouveau.",
   BDT_OWNER_ONLY: "Cette action est réservée au responsable (owner).",
+  BDT_RATE_LIMITED: "Trop d'essais. Patientez quelques minutes puis réessayez.",
   BDT_INVALID_INPUT: "Vérifiez les informations saisies.",
   BDT_NOT_FOUND: "Élément introuvable. Actualisez la page.",
   BDT_VERSION_CONFLICT: "Ce voyage a été modifié entre-temps. Actualisez la page puis recommencez.",
 
+  // Réservation
+  BDT_BUS_FULL: "Il n'y a plus assez de places dans ce bus.",
   BDT_TRIP_CLOSED: "Les inscriptions pour ce voyage sont fermées.",
-  BDT_TRIP_DELETED: "Ce voyage a été retiré. Contactez le responsable. Ne payez pas à nouveau.",
+  BDT_TRIP_DELETED: "Ce voyage a été retiré. Contactez l'organisateur et ne payez pas.",
   BDT_TERMS_REQUIRED: "Veuillez lire et accepter les conditions de voyage.",
   BDT_COLLECTIVE_CONSENT: "Pour un groupe, confirmez que chaque passager accepte les conditions.",
   BDT_TOO_MANY_PASSENGERS: "Une réservation compte au plus cinq passagers.",
@@ -25,37 +30,22 @@ export const ERROR_MESSAGES = {
   BDT_INVALID_BOARDING_POINT: "Choisissez un point d'embarquement valide pour cet arrêt.",
   BDT_BOOKER_QUOTA: "Maximum de cinq places par réservataire pour un même départ.",
   BDT_DUPLICATE_PASSENGER: "Ce passager est déjà inscrit pour ce départ.",
-  BDT_AVAILABILITY_CHANGED: "La disponibilité vient de changer. Actualisez le voyage.",
-  BDT_DEPOSIT_UNAVAILABLE: "Seul le paiement intégral est possible pour cette réservation.",
-  BDT_SEAT_UNAVAILABLE: "Ce siège n'est pas disponible. Choisissez une autre place.",
-  BDT_SEAT_DUPLICATE_IN_GROUP: "Ce siège est déjà choisi dans votre groupe.",
-  BDT_SEAT_TAKEN: "Cette place vient d'être prise. Choisissez un autre numéro.",
-  BDT_SEAT_CHOICE_CLOSED: "Le choix de place est fermé pour ce billet.",
 
-  BDT_BALANCE_SUSPENDED: "Paiement du solde suspendu. Contactez le responsable.",
-  BDT_DECLARATION_PENDING: "Un paiement est déjà en cours de vérification.",
-  BDT_ALREADY_PAID: "Tout est déjà payé.",
-  BDT_NO_SEAT: "Paiement reçu sans place : ne payez pas à nouveau, le responsable vous contactera.",
-  BDT_PASSENGER_CANCELLED: "Cette réservation est annulée.",
-  BDT_PASSENGER_WAITLISTED: "Ce passager est en liste d'attente : proposez-lui d'abord une place.",
-  BDT_NOT_VERIFIED: "Cochez « J'ai vérifié la réception » avant d'enregistrer.",
-  BDT_INVALID_AMOUNT: "Montant refusé : seul l'acompte exact ou le solde exact est accepté.",
-  BDT_DUPLICATE_REFERENCE: "Cette référence de transaction a déjà été utilisée.",
-  BDT_PAID_AT_IN_FUTURE: "L'heure du versement ne peut pas être dans le futur.",
-  BDT_NOT_PAID_IN_FULL: "Le billet n'est pas soldé.",
-  BDT_ALREADY_BOARDED: "Ce passager a déjà embarqué : ce statut est définitif.",
-  BDT_CAPACITY_TOO_SMALL:
-    "Capacité insuffisante : des sièges occupés ou bloqués dépassent la nouvelle capacité.",
+  // Voyages (administration)
+  BDT_PAYMENT_LINK_REQUIRED:
+    "Ajoutez le lien de paiement de cette caravane avant de la publier (il commence par https://).",
+  BDT_CAPACITY_TOO_SMALL: "Capacité insuffisante : plus de places sont déjà occupées.",
   BDT_BUS_ALREADY_SCHEDULED: "Ce bus est déjà programmé à cette heure.",
   BDT_STOP_IN_USE:
     "Cet arrêt est utilisé par des passagers : il ne peut pas être renommé ni supprimé.",
   BDT_POINT_IN_USE: "Ce point est utilisé par des passagers : désactivez-le plutôt.",
   BDT_ORIGIN_LOCKED: "Le sens du voyage ne peut plus changer : des passagers sont inscrits.",
-  BDT_MOVE_IMPOSSIBLE: "Transfert impossible. Vérifiez le trajet et la capacité.",
+
+  // Validation et embarquement (administration)
+  BDT_NOT_VALIDABLE: "Cette réservation est annulée ou refusée : elle ne peut plus être validée.",
+  BDT_MOVE_IMPOSSIBLE: "Transfert impossible. Vérifiez le trajet et les places restantes.",
+  BDT_ALREADY_BOARDED: "Ce passager a déjà embarqué.",
   BDT_REFUND_TOO_HIGH: "Le remboursement dépasse le montant versé.",
-  BDT_LAST_OWNER: "Il doit rester au moins un responsable (owner) actif.",
-  BDT_DEADLINE_IN_PAST: "Choisissez une échéance future.",
-  BDT_DUPLICATE_RATING: "Vous avez déjà noté.",
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_MESSAGES;
@@ -64,13 +54,11 @@ export function isErrorCode(code: string): code is ErrorCode {
   return Object.hasOwn(ERROR_MESSAGES, code);
 }
 
-/** Détails éventuels renvoyés par la fonction SQL (champ « details » de PostgREST). */
+/** Détails éventuels joints par la fonction SQL. */
 export interface ErrorDetails {
   old_fare?: number;
   new_fare?: number;
   stop?: string;
-  expected?: number[];
-  seat_no?: number;
   free_seats?: number;
 }
 
@@ -81,13 +69,17 @@ export function errorMessage(code: string, details?: ErrorDetails | null): strin
       details.old_fare !== undefined ? ` (au lieu de ${formatMoney(details.old_fare)})` : "";
     return `Le tarif${details.stop ? ` pour ${details.stop}` : ""} est maintenant de ${formatMoney(details.new_fare)}${ancien}. Vérifiez puis confirmez.`;
   }
-  if (code === "BDT_INVALID_AMOUNT" && details?.expected?.length) {
-    return `Montant refusé. Montants acceptés : ${details.expected.map(formatMoney).join(" ou ")}.`;
+  if (code === "BDT_BUS_FULL" && details?.free_seats !== undefined) {
+    const n = details.free_seats;
+    if (n === 0) return "Ce bus est complet.";
+    return n === 1
+      ? "Il ne reste qu'une place dans ce bus."
+      : `Il ne reste que ${n} places dans ce bus.`;
   }
   return ERROR_MESSAGES[code];
 }
 
-/** Extrait le code et les détails d'une erreur Supabase/PostgREST. */
+/** Extrait le code et les détails d'une erreur Supabase. */
 export function parseDbError(e: { message?: string; details?: string | null } | null | undefined): {
   code: string;
   details: ErrorDetails | null;
