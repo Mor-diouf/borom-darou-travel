@@ -70,10 +70,10 @@ Principes conservés de l'ancien plan :
 | Style | Tailwind CSS 4 (`@tailwindcss/vite`), shadcn/ui, lucide-react, Inter embarquée (`@fontsource-variable/inter`, disponible hors connexion) |
 | Validation | Zod pour les formulaires ; la base revérifie tout |
 | Données | `@supabase/supabase-js`, un seul client dans `src/lib/supabase.ts` |
-| QR | `qrcode` (affichage), `@zxing/browser` (lecture par la caméra, même code sur le site et dans l'application) |
+| QR | `uqr` (affichage : très léger, sans dépendance), `@zxing/browser` (lecture par la caméra, même code sur le site et dans l'application) |
 | Excel | `exceljs`, chargé seulement au clic sur « Exporter » |
 | PWA | `vite-plugin-pwa`, désactivé dans l'application Android ; ajouté en phase 6 avec les notifications web |
-| Mobile | Capacitor 8 et ses modules `app`, `splash-screen`, puis `preferences` (phase 4) et `push-notifications` (phase 6). Chaque module est ajouté quand il sert. |
+| Mobile | Capacitor 8 et ses modules `app`, `splash-screen`, puis `push-notifications` (phase 6). Chaque module est ajouté quand il sert. |
 | Tests | Vitest, puis Playwright en fin de projet |
 
 **Conséquence à connaître** : sans rendu côté serveur, l'aperçu d'un lien partagé sur WhatsApp est le même pour tous les voyages (logo, nom, slogan). Le trajet et la date sont donc écrits dans le **texte** du message de partage.
@@ -83,16 +83,17 @@ Principes conservés de l'ancien plan :
 ```
 src/
   main.tsx · App.tsx (routes) · index.css (thème)
-  pages/public/    Accueil, Voyage, Reserver, MesBillets, Billet, Information, Engagements, Avantages, Conditions, Guide
+  pages/public/    Accueil, Voyage, Reserver, Paiement, MesBillets, Information, Engagements, Avantages, Conditions, Guide
   pages/admin/     Connexion, AValider, Voyages, Voyage, Passagers, Scan, Reglages (avec l'onglet Journal)
   components/      brand, trips, booking, tickets, info, admin, ui
-  hooks/           useTrips, useSettings, useOnline, usePassengerSession, useAdmin…
+  hooks/           useTrips, useSettings, useOnline, useBookings (session et fiches), useNow, useAdmin…
   content/         conditions, guide, engagements, avantages
   lib/
     domain/        règles pures (TypeScript seul)
     supabase.ts    client unique
     rpc.ts         appel d'une RPC + traduction des codes BDT_… en français
-    storage.ts     Preferences (application) ou localStorage (site)
+    storage.ts     données gardées sur l'appareil (localStorage, sur le site comme dans l'application)
+    browser.ts     copier, identifiant unique, ouvrir le lien de paiement
     native.ts      liens externes, bouton retour, barre d'état, push
     env.ts         les 3 variables VITE_… (contrôlées par env-schema.ts au démarrage et à la construction)
 supabase/
@@ -109,7 +110,7 @@ docs/ · legacy/ · scripts/
 | `codes`, `money`, `time` | Inchangés |
 | `status`, `deadlines`, `types`, `errors`, `identity`, `public-types`, `wizard`, `schemas/reservation` | Adaptés aux nouvelles règles (phase 2) |
 | `deposit` | Remplace `payments` : reste à payer le jour du départ |
-| `booking-view` | Supprimé, réécrit en phase 4 avec « Mes billets » |
+| `booking-view` | Réécrit en phase 4 : statut du groupe, acompte à payer, réservation en cours ou passée |
 | `routes`, `trips` | Supprimés : les itinéraires et le tri sont dans la base |
 | `action-result` | Devient `lib/rpc.ts` |
 | `seats` | Supprimé |
@@ -393,6 +394,18 @@ Deux précautions sur cet écran :
 - Expirée : « Votre réservation a expiré faute de validation. Si vous avez payé, contactez l'organisateur. », avec Appeler et WhatsApp.
 - Validée : un billet QR par passager, avec tarif, acompte versé et **reste à payer le jour du départ**.
 
+### Adresses et écrans (phase 4)
+
+| Adresse | Écran |
+|---|---|
+| `/reserver/:ref` | étape 2, les passagers ; `?etape=resume` : étape 3. L'étape est dans l'adresse pour que le bouton « retour » du téléphone revienne aux passagers. |
+| `/paiement/:id` | étape 4. Une vraie page, pas une étape de l'assistant : elle se rouvre après le passage dans Wave, depuis « Mes billets » ou depuis le rappel de l'accueil. |
+| `/mes-billets` | connexion, billets, demandes en attente, historique |
+
+- Les fiches en cours de saisie restent **en mémoire seulement** : aucun nom n'est gardé sur l'appareil avant la réservation.
+- Pages de réservation et fiche d'un départ : sur un téléphone, une barre fixe en bas porte le montant et l'action. Elle remplace le menu du bas.
+- Un message d'erreur est toujours **amené sous les yeux** : champ oublié, conditions non cochées, refus de la base.
+
 ### Organisateur
 - **Créer une caravane** : bus, sens, date et heure, capacité, arrêts et tarifs, et le **lien de paiement**. Le formulaire propose le lien de la dernière caravane créée, modifiable. On peut enregistrer un brouillon sans lien, mais pas le publier.
 - Changer le lien d'un voyage vaut tout de suite pour les étudiants en attente : ils voient le nouveau lien dans « Mes billets ».
@@ -496,7 +509,7 @@ La tâche quotidienne passe chez **GitHub Actions** car le site Vercel n'a plus 
 |---|---|
 | `npm test` | règles pures (`domain`) et fonctions SQL dans PGlite, un Postgres embarqué : ni réseau ni Docker |
 | `npm run test:db` | projet Supabase de **test** : réservations simultanées, droits réels, en-tête IP, session |
-| `npm run test:e2e` | Playwright, en phase 7 |
+| `npm run test:e2e` | Playwright, sur téléphone et ordinateur : parcours de l'étudiant et largeurs d'écran, avec un faux Supabase (`tests/e2e/faux-supabase.ts`) : rien n'est écrit dans la base |
 
 PGlite est conservé : il teste chaque règle SQL en local, sans dépendre de la connexion. Le projet en ligne sert à ce qu'il ne sait pas faire, comme deux connexions en même temps.
 
@@ -554,6 +567,9 @@ Supprimés : sièges, priorité de paiement, solde, compte à rebours de 5 min, 
 | `sql/securite`, `sql/schema`, `sql/lecture-publique` | droits, contraintes, lectures publiques |
 | `db/concurrence` | cas 11, 12, 13 et parcours complet, en ligne |
 | `db/connexion` | droits à travers la vraie API, en ligne |
+| `e2e/accueil` | départs, filtre, bus complet, panne de réseau, adresses |
+| `e2e/reserver` | de l'accueil au billet, erreurs de saisie, refus, renvoi d'une demande, connexion, hors connexion, annulation |
+| `e2e/largeurs` | aucune page ne déborde à 320, 360, 390, 430, 768, 1024 et 1440 px, fenêtres et messages d'erreur compris |
 
 Vérifié à la main en phase 3, avec quatre connexions directes à la base au même instant pour une seule place : un seul inscrit avec le verrou des voyages, trois si on le retire. Les tests en ligne partent d'une seule adresse IP et ne peuvent pas reproduire tout à fait ce cas (voir l'en-tête de `db/concurrence`).
 
@@ -585,9 +601,9 @@ Arrêt à la fin de chaque phase : résumé, points à vérifier, commandes à l
 | 1. Mise en place | commit de sauvegarde et étiquette `avant-vite`, suppression de Next.js, Vite, Tailwind, shadcn, React Router, TanStack Query, Capacitor, dossiers |
 | 2. Base | nouvelles migrations, lien de paiement par caravane, lecture publique, données de démonstration, base en ligne recréée |
 | 3. RPC | fonctions et tests (les 17 cas de V1.12 d'abord) |
-| 4. Pages publiques | accueil et contact de l'organisateur, voyage, réservation et paiement Wave, Mes billets, information, conditions, guide |
-| 5. Admin | connexion, À valider (en attente et expirées), voyages, passagers, réglages, journal, export |
-| 6. Notifications et billet | Realtime, push admin et étudiant, expiration, WhatsApp, code oublié, billet QR, scan |
+| 4. Pages publiques | accueil et contact de l'organisateur, voyage, réservation et paiement Wave, Mes billets, information, conditions, guide. Présentation refaite (`DESIGN.md` §6) |
+| 5. Admin | même présentation que les pages étudiant ; connexion, À valider (en attente et expirées), voyages, passagers, réglages, journal, export |
+| 6. Notifications et scan | Realtime, push admin et étudiant, expiration, WhatsApp, code oublié, scan du billet (son QR est déjà affiché depuis la phase 4) |
 | 7. Livraison | APK signé, Vercel, import, Playwright, README |
 
 ## V1.15 Ce qui reste valable de l'ancien plan

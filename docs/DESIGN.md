@@ -219,3 +219,28 @@ Bouton « principal » (action d'achat ou de réservation) : **fond orange, text
 4. **Billet à bande orange** et QR.
 5. **Ton chaleureux et étudiant** (« Entre étudiants, voyageons mieux, dépensons moins ! », « Votre confiance, notre responsabilité. Votre satisfaction, notre priorité. »).
 6. **Mobile d'abord** : boutons ≥ 44 px, champs à 16 px, une action principale par écran, pages légères pour les connexions lentes.
+
+---
+
+## 6. Présentation retenue (phase 4)
+
+Demande du 24 décembre 2026 : un affichage professionnel, pensé pour le téléphone, **avec les mêmes couleurs**. Cette section l'emporte sur les §3.2 à 3.6. L'administration (phase 5) la reprend.
+
+**L'idée** : un départ est un **billet de voyage**. La même forme sert partout : liste des départs, fiche, réservation, billet électronique.
+
+| Élément | Règle | Composant |
+|---|---|---|
+| Bandeau du billet | marine, date à gauche avec icône orange, bus à droite | `TripBand` |
+| Trajet | ville, ligne pointillée orange avec le bus, ville | `TripRoute`, `RouteLine` |
+| Trois chiffres | embarquement, départ, places libres (orange à partir de 5, rouge si complet) | `TripFacts` |
+| Talon | pointillé et deux encoches de la couleur du fond | `Perforation` |
+| Ligne du bus | arrêts reliés par un trait bleu, terminus cerclés d'orange, tarif à droite | `StopsLine` |
+| Bandeau d'accueil | marine, toute la largeur, bus à droite, vagues en bas ; bas sur un téléphone pour montrer le premier départ | `Accueil`, `WaveEdge` |
+| Action principale | orange, texte marine, une seule par écran ; collée en bas sur un téléphone | `StickyBar` |
+| Fenêtre | monte du bas sur un téléphone, centrée sur un ordinateur | `Sheet` |
+
+- **Fond** : bleu ciel très clair `#edf4fb`, uni. Les cartes blanches n'ont plus de bordure, seulement une ombre douce teintée de marine (`shadow-card`).
+- **Arrondis** : cartes 20 px, boutons et champs 14 px.
+- **Heures et montants** ne se coupent jamais en deux lignes (espaces insécables).
+- **Pages « détail »** sur un téléphone : l'en-tête montre une flèche de retour et le titre de la page, comme dans une application.
+- **Largeurs contrôlées** automatiquement : 320 à 1440 px (`tests/e2e/largeurs.spec.ts`). Ajouter toute nouvelle page à cette liste.
