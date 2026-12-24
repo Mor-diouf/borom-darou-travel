@@ -30,7 +30,8 @@
 ## V1.1 L'essentiel
 
 - **Un seul paiement dans l'application : l'acompte de 1 500 F par passager.** Le reste (tarif − 1 500 F) se paie le jour du départ, à l'organisateur, hors application.
-- **Réserver bloque la place pendant 4 h** (délai réglable). L'organisateur vérifie l'argent reçu dans Wave, puis appuie sur « Valider » : le billet avec QR est émis.
+- **Chaque caravane a son lien de paiement** (Wave), saisi par l'organisateur quand il crée le voyage. Sans lien, le voyage ne peut pas être publié.
+- **Réserver bloque la place pendant 4 h** (délai réglable) et ouvre ce lien, que l'étudiant paie ou non. L'organisateur vérifie l'argent reçu dans Wave, puis appuie sur « Valider » : le billet avec QR est émis.
 - **Sans validation dans le délai, la réservation expire** et ses places se libèrent. L'organisateur peut encore la valider s'il reste des places.
 - **Bus complet = réservation impossible.** Il n'y a pas de liste d'attente.
 - **Rien à déclarer** : la référence du paiement est facultative.
@@ -93,7 +94,7 @@ src/
     rpc.ts         appel d'une RPC + traduction des codes BDT_… en français
     storage.ts     Preferences (application) ou localStorage (site)
     native.ts      liens externes, bouton retour, barre d'état, push
-    env.ts         les 4 variables VITE_… (contrôlées par env-schema.ts au démarrage et à la construction)
+    env.ts         les 3 variables VITE_… (contrôlées par env-schema.ts au démarrage et à la construction)
 supabase/
   migrations/ · functions/ (send-push, send-whatsapp, recover-code) · scripts/ (create-admin.sql) · seed.sql
 android/           généré par Capacitor, versionné
@@ -105,8 +106,11 @@ docs/ · legacy/ · scripts/
 
 | Module | Sort |
 |---|---|
-| `codes`, `identity`, `money`, `routes`, `time` | Inchangés |
-| `status`, `payments`, `deadlines`, `trips`, `types`, `errors`, `public-types`, `wizard`, `booking-view`, `schemas/reservation` | Adaptés aux nouvelles règles |
+| `codes`, `money`, `time` | Inchangés |
+| `status`, `deadlines`, `types`, `errors`, `identity`, `public-types`, `wizard`, `schemas/reservation` | Adaptés aux nouvelles règles (phase 2) |
+| `deposit` | Remplace `payments` : reste à payer le jour du départ |
+| `booking-view` | Supprimé, réécrit en phase 4 avec « Mes billets » |
+| `routes`, `trips` | Supprimés : les itinéraires et le tri sont dans la base |
 | `action-result` | Devient `lib/rpc.ts` |
 | `seats` | Supprimé |
 
@@ -117,9 +121,9 @@ docs/ · legacy/ · scripts/
 | Table | Contenu | Changement |
 |---|---|---|
 | `admins` | comptes `owner` / `agent` | inchangée |
-| `public_settings` | marque, responsable, textes, numéros d'appel et WhatsApp de l'organisateur, Orange Money, Mixx, `deposit_amount` (1 500), `max_seats_per_booker` (5), `booking_expiry_hours` (4), `whatsapp_enabled` | sans frais d'annulation ni délai de 5 min ; absorbe `private_settings` |
+| `public_settings` | marque, responsable, textes, numéros d'appel et WhatsApp de l'organisateur (WhatsApp vide = numéro d'appel), Orange Money, Mixx, `deposit_amount` (1 500), `max_seats_per_booker` (5), `booking_expiry_hours` (4), `whatsapp_enabled` | sans frais d'annulation ni délai de 5 min ; absorbe `private_settings` |
 | `route_templates`, `…_stops`, `…_points` | itinéraires, tarifs et points par défaut | inchangées |
-| `trips` | bus, sens, dates, capacité, publication, corbeille, `version` | sans échéances d'acompte et de solde ni délai de paiement |
+| `trips` | bus, sens, dates, capacité, **lien de paiement** (`payment_url`), publication, corbeille, `version` | lien ajouté ; sans échéances d'acompte et de solde ni délai de paiement |
 | `trip_stops`, `boarding_points` | arrêts + tarifs, points d'embarquement | inchangées |
 | `bookings` | réservataire, code haché, conditions acceptées, indices de paiement | sans `payment_plan` ; voir ci-dessous |
 | `passengers` | voir ci-dessous | simplifiée |
@@ -157,26 +161,32 @@ create type passenger_state as enum ('pending', 'confirmed', 'refused', 'cancell
 
 - **Pourquoi plus de table de paiements ?** Il n'y a plus qu'un montant possible, validé à la main, et une référence facultative. Le passager porte le montant, le journal garde qui a validé et quand. Une table `payments` reviendra en v2 avec le paiement en ligne.
 - **Pourquoi `deposit_amount` et `paid_amount` ?** Les anciens passagers importés ont parfois déjà tout payé. Leur reste à payer doit être 0, pas « tarif − 1 500 ».
+- **Pourquoi le lien de paiement est-il dans `trips` ?** Décision de l'organisateur : il peut encaisser chaque caravane sur un lien différent. La base refuse un voyage publié sans lien, et un lien qui ne commence pas par `https://`. Le public ne voit pas ce lien : l'étudiant le reçoit une fois sa réservation créée.
 - **Places réservées au staff** : il n'y a plus de siège à bloquer ; l'admin baisse la capacité du voyage.
 
 ### Migrations
-Les 15 migrations actuelles décrivent surtout ce que l'on supprime. Elles sont **réécrites en une série courte et lisible**, puis la base en ligne est vidée et recréée. C'est possible tant qu'aucune production n'existe (à confirmer, V1.16). Le 24 décembre 2026, la base en ligne ne contenait que deux voyages « DÉMO » : aucune réservation, aucun compte admin, aucun réglage. Après cela, la règle habituelle reprend : une migration appliquée ne se modifie plus.
+Les 15 anciennes migrations décrivaient surtout ce que l'on supprimait. Elles ont été **remplacées par une série courte**, et la base en ligne de test a été vidée puis recréée le 24 décembre 2026 (elle ne contenait que deux voyages « DÉMO »). La règle habituelle reprend maintenant : **une migration appliquée ne se modifie plus**, on en écrit une nouvelle.
 
 ```
-0001_types.sql           extensions, schémas, types
-0002_reglages_admins.sql admins, réglages, modèles d'itinéraires
-0003_voyages.sql         trips, trip_stops, boarding_points
-0004_reservations.sql    bookings, passengers, refunds, passenger_moves
-0005_technique.sql       sessions, appareils, débit, file d'envoi
-0006_journal.sql         audit.log + déclencheurs
-0007_securite.sql        droits, RLS, Storage
-0008_donnees.sql         réglages par défaut, itinéraires
-0009_fn_internes.sql     rôles, codes, statuts, places, débit
-0010_fn_public.sql       get_public_*, passenger_*
-0011_fn_admin.sql        admin_* + vue admin_passengers
-0012_fn_systeme.sql      file d'envoi, expirations, purge, import
-0013_realtime_cron.sql   (phase 6) signal booking:<id>, pg_cron, pg_net
+0001_types              extensions, schémas, types
+0002_reglages_admins    admins, réglages, modèles d'itinéraires
+0003_voyages            trips, trip_stops, boarding_points
+0004_reservations       bookings, passengers, refunds, passenger_moves
+0005_technique          sessions, appareils, débit, file d'envoi
+0006_journal            audit.log + déclencheurs
+0007_securite           droits, RLS, Storage
+0008_donnees            réglages par défaut, itinéraires
+0009_lecture_publique   places disponibles, get_public_*
+--- phase 3 ---
+0010_fn_internes        rôles, codes, statuts, débit
+0011_fn_passager        passenger_*
+0012_fn_admin           admin_* + vue admin_passengers
+0013_fn_systeme         file d'envoi, expirations, purge, import
+--- phase 6 ---
+0014_realtime_cron      signal booking:<id>, pg_cron, pg_net
 ```
+
+Le vrai nom d'un fichier commence par une date (`20261224100003_voyages.sql`) : Supabase les applique dans cet ordre.
 
 ## V1.5 Statuts, places et expiration
 
@@ -234,12 +244,14 @@ capacity - count(*) filter (where state = 'confirmed'
 | `get_public_trips()` | départs ouverts : trajet, date, embarquement, places disponibles, « dès X F ». Un bus complet reste affiché. |
 | `get_public_trip(ref)` | fiche : arrêts, tarifs, points ; accepte aussi un ancien identifiant |
 
+Aucune des trois ne renvoie le lien de paiement.
+
 ### Passager (`anon`, jeton de session en paramètre)
 | Fonction | Rôle |
 |---|---|
-| `passenger_reserve(payload)` | tous les contrôles, puis création et **blocage des places**. Renvoie **une seule fois** le code et un jeton. |
+| `passenger_reserve(payload)` | tous les contrôles, puis création et **blocage des places**. Renvoie **une seule fois** le code et un jeton, avec le **lien de paiement de la caravane**. |
 | `passenger_login(phone, code)` | renvoie un jeton de session |
-| `passenger_get_bookings(token)` | fiches, statuts, heure d'expiration, montants, billets. Lecture seule. |
+| `passenger_get_bookings(token)` | fiches, statuts, heure d'expiration, montants, lien de paiement (tant que la réservation est en attente), billets. Lecture seule. |
 | `passenger_update_payment_info(token, booking_id, method, payer_phone, reference)` | indices facultatifs pour l'organisateur ; possible tant que la réservation est en attente ou expirée |
 | `passenger_cancel(token, booking_id)` | « Annuler ma demande » : toute la réservation, tant qu'elle n'est pas validée. Libère les places. |
 | `passenger_register_device(token, device_token, platform)` | téléphone à notifier |
@@ -248,7 +260,7 @@ capacity - count(*) filter (where state = 'confirmed'
 ### Administration (`authenticated` + `private.require_role`)
 | Fonction | Rôle min. | Effet |
 |---|---|---|
-| `admin_create_trip`, `admin_update_trip`, `admin_set_trip_published`, `admin_save_stops`, `admin_save_boarding_points`, `admin_delete_trip`, `admin_restore_trip` | owner | voyages, tarifs, points, corbeille |
+| `admin_create_trip`, `admin_update_trip`, `admin_set_trip_published`, `admin_save_stops`, `admin_save_boarding_points`, `admin_delete_trip`, `admin_restore_trip` | owner | voyages, **lien de paiement**, tarifs, points, corbeille. Publier sans lien : `BDT_PAYMENT_LINK_REQUIRED`. |
 | `admin_validate(booking_id, passenger_ids?)` | agent | voir ci-dessous |
 | `admin_refuse(booking_ids[], reason)` | agent | en attente ou expirée ; plusieurs à la fois, pour les cas d'abus |
 | `admin_move_passenger(passenger_id, to_trip_id)` | agent | même sens, place libre obligatoire. L'acompte suit, le tarif et le reste à payer sont recalculés. |
@@ -347,15 +359,17 @@ end;
 1. **Voyage** : rappel du départ choisi.
 2. **Passagers** : 1 à 5, sans dépasser les places disponibles ; arrêt et point d'embarquement pour chacun.
 3. **Récapitulatif et conditions**, puis le bouton « **Réserver et payer** ». La réservation est créée et les places sont bloquées.
-4. **Paiement** : l'écran affiche le **code**, puis ouvre directement Wave. Il contient :
+4. **Paiement** : l'écran affiche le **code**, puis ouvre directement le **lien de paiement de cette caravane**. Il contient :
    - le montant : 1 500 F × passagers, avec « Copier le montant » ;
    - « Place gardée jusqu'à 22 h 15 » ;
    - un bouton « Payer avec Wave », pour rouvrir le lien ;
    - les numéros Orange Money et Mixx en alternative ;
    - « Numéro qui a payé » (prérempli) et « Référence », facultatifs.
 
+La réservation est « En attente de validation » **dès l'appui sur « Réserver et payer »**. Que l'étudiant paie ou revienne sans payer, rien ne change dans l'application : c'est l'organisateur qui regarde son compte Wave, puis valide. Sans validation au bout de 4 h, la réservation expire toute seule et la place se libère.
+
 Deux précautions sur cet écran :
-- **Le lien Wave actuel ne contient pas le montant** : l'étudiant le saisit dans Wave, d'où « Copier le montant ». Certains navigateurs bloquent aussi une ouverture automatique ; le bouton reste donc toujours visible.
+- **L'application n'ajoute pas le montant au lien** : l'étudiant le saisit dans Wave, d'où « Copier le montant ». Certains navigateurs bloquent aussi une ouverture automatique ; le bouton reste donc toujours visible.
 - **Le code ne doit pas se perdre** pendant le passage dans Wave. Il est gardé sur l'appareil et réaffiché au retour, jusqu'à « J'ai noté mon code ».
 
 ### Mes billets
@@ -364,6 +378,8 @@ Deux précautions sur cet écran :
 - Validée : un billet QR par passager, avec tarif, acompte versé et **reste à payer le jour du départ**.
 
 ### Organisateur
+- **Créer une caravane** : bus, sens, date et heure, capacité, arrêts et tarifs, et le **lien de paiement**. Le formulaire propose le lien de la dernière caravane créée, modifiable. On peut enregistrer un brouillon sans lien, mais pas le publier.
+- Changer le lien d'un voyage vaut tout de suite pour les étudiants en attente : ils voient le nouveau lien dans « Mes billets ».
 - **« À valider »**, deux onglets :
   - *En attente* : celles qui expirent le plus tôt en premier, avec le temps restant. Le compteur porte sur cet onglet et est relu toutes les 30 s.
   - *Expirées* : encore validables, avec les places restantes du bus. Affichées jusqu'au lendemain du départ.
@@ -447,14 +463,15 @@ La tâche quotidienne passe chez **GitHub Actions** car le site Vercel n'a plus 
 
 | Où | Quoi |
 |---|---|
-| Front (`VITE_…`, publics) | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_SITE_URL`, `VITE_WAVE_PAYMENT_URL` |
+| Front (`VITE_…`, publics) | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_SITE_URL` |
+| Base, dans chaque voyage | lien de paiement (Wave), saisi par l'organisateur |
 | Vault (lu par la base) | sel de limitation de débit, adresse des Edge Functions, secret partagé |
 | Secrets Supabase (Edge Functions) | secret partagé, `FIREBASE_SERVICE_ACCOUNT`, `WA_TOKEN`, `WA_PHONE_ID`, `WA_VERSION`, `WA_CODE_TEMPLATE`, `WA_VALIDATION_TEMPLATE`, `WA_LANGUAGE` |
 | `.env.local` (ordinateur, projet de test) | les variables publiques seulement |
 | `.env.test` (ordinateur, projet de test) | les variables publiques + clé `service_role` de **test** + `SUPABASE_TEST_PROJECT_REF` |
 
 - **Vercel** : site statique, `vercel.json` réécrit les routes vers `index.html` et redirige les anciens liens. La région `cdg1` n'a plus d'effet, puisqu'aucun code ne s'exécute chez Vercel. **Vercel Pro reste obligatoire** pour un usage commercial.
-- **Supabase** : `eu-west-3`. Le plan gratuit met le projet en pause après 7 jours d'inactivité ; **Pro recommandé** en production.
+- **Supabase** : `eu-west-3` (Paris) pour la production. Le projet de **test** est en `eu-west-1` (Irlande) : sans conséquence. Le plan gratuit met le projet en pause après 7 jours d'inactivité ; **Pro recommandé** en production.
 - **Play Store** : 25 $ une fois, compte au nom de l'organisateur.
 
 ## V1.12 Tests
@@ -497,6 +514,7 @@ PGlite est conservé : il teste chaque règle SQL en local, sans dépendre de la
 | Quota et doublons | 5 au plus par départ ; doublon refusé ; expirée, refusée et annulée ne comptent plus |
 | Indices de paiement | facultatifs ; même référence sur deux réservations acceptée, avec avertissement |
 | Capacité | ne descend pas sous les places occupées |
+| Lien de paiement | obligatoire pour publier, `https://` seulement ; absent des lectures publiques ; renvoyé après la réservation ; chaque caravane a le sien |
 | Reste à payer | selon l'arrêt, après transfert, total par bus, passager importé déjà soldé |
 | Transfert | places des deux bus, même sens, bus plein refusé, expirée transférée puis validée |
 | Embarquement | une seule fois ; QR inconnu, autre bus, non validé |
@@ -506,7 +524,7 @@ PGlite est conservé : il teste chaque règle SQL en local, sans dépendre de la
 
 Supprimés : sièges, priorité de paiement, solde, compte à rebours de 5 min, notes, liste d'attente, déclaration de paiement, unicité de la référence.
 
-Les fichiers de test sont écrits **en phase 3, avec les fonctions qu'ils vérifient**. Ceux qui existent aujourd'hui testent l'ancien modèle.
+Les fichiers de test sont écrits **avec les fonctions qu'ils vérifient**. Depuis la phase 2 : `tests/sql/schema`, `securite` et `lecture-publique`, et `tests/db/connexion` en ligne. Les cas numérotés ci-dessus arrivent en phase 3.
 
 ## V1.13 Import des anciennes données
 
@@ -532,7 +550,7 @@ Arrêt à la fin de chaque phase : résumé, points à vérifier, commandes à l
 | Phase | Contenu |
 |---|---|
 | 1. Mise en place | commit de sauvegarde et étiquette `avant-vite`, suppression de Next.js, Vite, Tailwind, shadcn, React Router, TanStack Query, Capacitor, dossiers |
-| 2. Base | nouvelles migrations, données de démonstration, base en ligne recréée |
+| 2. Base | nouvelles migrations, lien de paiement par caravane, lecture publique, données de démonstration, base en ligne recréée |
 | 3. RPC | fonctions et tests (les 17 cas de V1.12 d'abord) |
 | 4. Pages publiques | accueil et contact de l'organisateur, voyage, réservation et paiement Wave, Mes billets, information, conditions, guide |
 | 5. Admin | connexion, À valider (en attente et expirées), voyages, passagers, réglages, journal, export |
@@ -554,7 +572,7 @@ Dans `DESIGN.md`, le plan des sièges (§1.2, §3.5) et le compte à rebours ne 
 
 ## V1.16 Décisions et points à confirmer
 
-Accord donné le 24 décembre 2026 : les propositions 1 à 5 sont appliquées. Les points 6 et 7 restent à confirmer.
+Accord donné le 24 décembre 2026 : les propositions 1 à 6 sont appliquées. Le point 7 reste à confirmer.
 
 | # | Question | Proposition |
 |---|---|---|
@@ -563,8 +581,9 @@ Accord donné le 24 décembre 2026 : les propositions 1 à 5 sont appliquées. L
 | 3 | Durée de connexion de l'admin **dans l'application** ? | 12 h (15 min sur le site) : sinon, il retape son mot de passe à presque chaque notification. Le verrouillage du téléphone protège déjà l'accès. |
 | 4 | Durée de session de l'étudiant dans l'application ? | 30 jours (12 h sur le site), pour la même raison. |
 | 5 | Notes (étoiles) et page « Apprendre à réserver » : supprimées ? | Oui, elles ne figurent plus dans le périmètre. |
-| 6 | Le projet Supabase en ligne « boromdaroutravel » est-il bien le projet de **test**, et le seul à avoir reçu les migrations ? | Oui : il est vidé puis recréé en phase 2. Un second projet sera créé pour la production. |
+| 6 | Le projet Supabase en ligne « boromdaroutravel » est-il bien le projet de **test**, et le seul à avoir reçu les migrations ? | Oui, confirmé : il a été vidé puis recréé en phase 2. Un second projet sera créé pour la production. |
 | 7 | Identifiant `sn.boromdaroutravel.app` | À confirmer avec l'organisateur, avant la première publication. |
+| 8 | Où se règle le lien de paiement ? | Dans chaque caravane, à sa création (décision du 24 décembre 2026). La variable `VITE_WAVE_PAYMENT_URL` est supprimée. |
 
 ---
 

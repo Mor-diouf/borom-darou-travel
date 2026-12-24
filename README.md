@@ -4,7 +4,7 @@ Réservation de places pour les **caravanes étudiantes** entre l'Université As
 
 **React 19 · Vite · TypeScript · Tailwind CSS · Supabase · Capacitor.** Il n'y a pas de serveur à nous : le site appelle directement les fonctions SQL de Supabase, qui font tous les contrôles.
 
-> **Avancement : phase 1 sur 7 terminée** (mise en place). Suite dans [ARCHITECTURE, V1.14](docs/ARCHITECTURE.md#v114-phases).
+> **Avancement : phases 1 et 2 sur 7 terminées** (mise en place, base de données). Suite dans [ARCHITECTURE, V1.14](docs/ARCHITECTURE.md#v114-phases).
 
 | Document                                     | Contenu                                                       |
 | -------------------------------------------- | ------------------------------------------------------------- |
@@ -53,7 +53,7 @@ src/
   pages/             une page = un fichier (public/, admin/)
   components/        morceaux d'interface réutilisés (ui, brand, trips, info)
   hooks/             lecture des données et état (useTrips, useSettings, useOnline…)
-  content/           textes : engagements, avantages, conditions, guide
+  content/           textes : engagements, avantages, conditions
   lib/
     domain/          règles métier pures, testées, sans React ni réseau
     supabase.ts      client Supabase unique
@@ -74,7 +74,9 @@ L'ancienne application Next.js reste consultable : `git show avant-vite:chemin/d
 
 ## Base de données : règles de travail
 
-- Les migrations sont **écrites à la main** dans `supabase/migrations/`.
+- Les migrations sont **écrites à la main** dans `supabase/migrations/`. Le modèle est décrit dans [ARCHITECTURE, V1.4](docs/ARCHITECTURE.md#v14-schéma-de-la-base).
+- Une migration déjà appliquée **ne se modifie plus** : on en ajoute une nouvelle.
+- `supabase db reset --remote` **efface toute la base** : jamais sur la production.
 - Toutes les écritures passent par des fonctions SQL contrôlées ; la RLS est active sur toutes les tables.
 - Ordre : projet **de test**, vérification (`npm run test:db`), puis **production**.
 
@@ -90,7 +92,7 @@ L'ancienne application Next.js reste consultable : `git show avant-vite:chemin/d
 - **Maintien en activité** (phase 7) : une tâche quotidienne GitHub Actions interroge la base de production. Elle évite la mise en pause sur le plan gratuit et signale une panne.
 - Le projet Supabase **de test** peut rester gratuit : s'il est mis en pause, il se réactive d'un clic dans le tableau de bord.
 - **Sauvegardes** : sur le plan gratuit, faire un export `pg_dump` hebdomadaire (procédure détaillée en Phase 7).
-- Région Supabase : **eu-west-3 (Paris)**.
+- Région Supabase : **eu-west-3 (Paris)** pour la production.
 
 ## Sécurité
 

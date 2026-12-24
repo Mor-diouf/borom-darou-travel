@@ -50,9 +50,10 @@ Dans le projet `borom-darou-travel-test` :
    VITE_SUPABASE_URL=https://<ref-test>.supabase.co
    VITE_SUPABASE_ANON_KEY=sb_publishable_…        # clé PUBLIQUE du projet de TEST
    VITE_SITE_URL=http://localhost:3000
-   VITE_WAVE_PAYMENT_URL=                         # lien marchand Wave, facultatif
    ```
    ⚠ Tout ce qui commence par `VITE_` est **visible par les visiteurs du site**. N'y mettre aucun secret.
+
+   Le lien de paiement (Wave) n'est pas une variable : il se saisit dans chaque caravane.
 2. Copier `.env.local` en `.env.test` et **ajouter** deux lignes :
    ```ini
    SUPABASE_SERVICE_ROLE_KEY=sb_secret_…          # clé secrète du projet de TEST
@@ -72,7 +73,7 @@ npx supabase link --project-ref <ref-test>          # relie le dossier au projet
 npx supabase db push --remote                       # applique supabase/migrations/*.sql au projet relié
 ```
 
-Avec un compte connecté par `login`, la CLI utilise un rôle temporaire : le mot de passe de la base n'est en général **pas** demandé. L'option `--remote` est obligatoire avec la CLI 3 (sans elle, la commande cherche une base locale Docker). `db push` affiche la liste des migrations et demande confirmation (`Y`). Ajouter `--dry-run` pour voir la liste sans rien appliquer. À la fin, dans le tableau de bord du projet de test, **Table Editor** montre les tables `trips`, `passengers`, `payments`… et **Database → Roles / Policies** montre les politiques `admin_read_*`.
+Avec un compte connecté par `login`, la CLI utilise un rôle temporaire : le mot de passe de la base n'est en général **pas** demandé. L'option `--remote` est obligatoire avec la CLI 3 (sans elle, la commande cherche une base locale Docker). `db push` affiche la liste des migrations et demande confirmation (`Y`). Ajouter `--dry-run` pour voir la liste sans rien appliquer. À la fin, dans le tableau de bord du projet de test, **Table Editor** montre les tables `trips`, `bookings`, `passengers`… et **Database → Roles / Policies** montre les politiques `admin_read_*`.
 
 ## Étape 6 — Réglages d'authentification (projet de test)
 
