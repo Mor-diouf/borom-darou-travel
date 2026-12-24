@@ -7,9 +7,9 @@ Deux projets, totalement séparés :
 | Projet | Sert à | Où vont ses clés |
 |---|---|---|
 | `borom-darou-travel-test` | développement sur l'ordinateur, tests automatiques | `.env.local` et `.env.test` (sur l'ordinateur, jamais dans Git) |
-| `borom-darou-travel` | le vrai site, les vraies réservations | **uniquement** dans Vercel (Phase 7) |
+| `borom-darou-travel` | le vrai site, les vraies réservations | clé **publique** dans Vercel et `.env.production` (phase 7) ; clé secrète **nulle part** |
 
-> Règle d'or : les clés de **production** ne sont jamais copiées sur l'ordinateur ni envoyées dans une conversation. Seul Vercel les connaît.
+> Règle d'or : la clé **secrète** de production n'est jamais copiée sur l'ordinateur, dans Vercel ni dans une conversation.
 
 ---
 
@@ -41,33 +41,24 @@ Dans le projet `borom-darou-travel-test` :
 
 > Si l'écran n'affiche que l'onglet « Legacy API keys », utiliser `anon` comme clé publique et `service_role` comme clé secrète : l'application accepte les deux formats.
 
-⚠ La **clé secrète** donne tous les droits sur la base. Elle ne va que dans `.env.local` / `.env.test` (projet de test) et dans Vercel (production). Jamais dans le code, jamais dans Git, jamais dans un message.
+⚠ La **clé secrète** donne tous les droits sur la base. Elle ne va que dans `.env.test` (projet de test). Celle de la production n'est utilisée que par Supabase lui-même. Jamais dans le code, jamais dans Git, jamais dans un message.
 
 ## Étape 4 — Remplir `.env.local` et `.env.test`
 
-1. Dans le dossier du projet, générer les secrets de l'application :
-   ```bash
-   npm run secrets
-   ```
-   La commande affiche quatre lignes (`PASSENGER_SESSION_SECRET`, `RATE_LIMIT_SALT`, `VOTE_SALT`, `CRON_SECRET`), chacune avec une valeur aléatoire différente.
-2. Copier `.env.example` en `.env.local`, puis remplir :
+1. Copier `.env.example` en `.env.local`, puis remplir :
    ```ini
-   NEXT_PUBLIC_SUPABASE_URL=https://<ref-test>.supabase.co
-   NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_…        # clé publique du projet de TEST
-   SUPABASE_SERVICE_ROLE_KEY=sb_secret_…                 # clé secrète du projet de TEST
-   NEXT_PUBLIC_SITE_URL=http://localhost:3000
-
-   PASSENGER_SESSION_SECRET=…                            # valeurs affichées par npm run secrets
-   RATE_LIMIT_SALT=…
-   VOTE_SALT=…
-   CRON_SECRET=…
+   VITE_SUPABASE_URL=https://<ref-test>.supabase.co
+   VITE_SUPABASE_ANON_KEY=sb_publishable_…        # clé PUBLIQUE du projet de TEST
+   VITE_SITE_URL=http://localhost:3000
+   VITE_WAVE_PAYMENT_URL=                         # lien marchand Wave, facultatif
    ```
-   Les autres variables (`WAVE_PAYMENT_URL`, `WA_*`) peuvent rester vides : les fonctions correspondantes se désactivent proprement.
-3. Copier `.env.local` en `.env.test` et **ajouter** une ligne :
+   ⚠ Tout ce qui commence par `VITE_` est **visible par les visiteurs du site**. N'y mettre aucun secret.
+2. Copier `.env.local` en `.env.test` et **ajouter** deux lignes :
    ```ini
+   SUPABASE_SERVICE_ROLE_KEY=sb_secret_…          # clé secrète du projet de TEST
    SUPABASE_TEST_PROJECT_REF=<ref-test>
    ```
-   C'est le garde-fou : les tests de base de données refusent de démarrer si l'URL ne correspond pas à ce projet.
+   La seconde est le garde-fou : les tests de base de données refusent de démarrer si l'adresse ne correspond pas à ce projet.
 
 Le mot de passe de la base (étape 2) ne va **dans aucun** de ces fichiers.
 
@@ -108,21 +99,22 @@ Puis **revenir au projet de test** pour que les commandes suivantes ne visent pa
 npx supabase link --project-ref <ref-test>
 ```
 
-Pour la production, **ne rien copier dans un fichier** : noter seulement le *Project ref*. L'URL et les clés seront collées directement dans Vercel en Phase 7.
+Pour la production, noter seulement le *Project ref*. L'adresse et la clé **publique** seront saisies dans Vercel et dans `.env.production` en phase 7.
 
 > Règle pour toutes les futures migrations : `db push` d'abord sur le **test**, vérification, puis sur la **production**.
 
 ## Étape 8 — Vérifier
 
 ```bash
-npm run check:env        # vérifie .env.local (format des clés, URL, secrets assez longs)
+npm run check:env                 # vérifie .env.local
+npm run check:env -- .env.test    # vérifie .env.test et le garde-fou
 ```
 
 ---
 
 ## Plans et coûts (rappel)
 
-- **Plan gratuit** : un projet sans activité pendant **7 jours est mis en pause**. Le projet de test peut rester gratuit (on le réactive d'un clic). Pour la production, la tâche quotidienne Vercel `/api/cron/keepalive` garde le projet actif.
+- **Plan gratuit** : un projet sans activité pendant **7 jours est mis en pause**. Le projet de test peut rester gratuit (on le réactive d'un clic). Pour la production, une tâche quotidienne GitHub Actions garde le projet actif (phase 7).
 - **Supabase Pro recommandé pour la production** : pas de mise en pause, sauvegardes quotidiennes, support.
 - **Vercel** : le plan gratuit « Hobby » est réservé à un usage **non commercial**. **Vercel Pro est obligatoire** dès que le site encaisse des réservations payantes.
 
@@ -133,5 +125,5 @@ npm run check:env        # vérifie .env.local (format des clés, URL, secrets a
 | `db push` : *failed to connect to 127.0.0.1:54322* | option `--remote` oubliée | relancer avec `npx supabase db push --remote` |
 | `db push` : *password authentication failed* | mauvais mot de passe de base | *Project Settings → Database → Reset database password*, puis relancer `link` |
 | `db push` : *Remote migration versions not found in local migrations directory* | une migration a été modifiée ou supprimée après avoir été appliquée | ne jamais modifier une migration déjà appliquée : en écrire une nouvelle |
-| Le site affiche « Variable d'environnement manquante » | `.env.local` incomplet | relancer `npm run check:env` et compléter |
+| `npm run dev` affiche « Variables d'environnement à corriger » | `.env.local` incomplet | relancer `npm run check:env` et compléter |
 | Projet en pause | 7 jours sans activité (plan gratuit) | tableau de bord → **Restore project** |

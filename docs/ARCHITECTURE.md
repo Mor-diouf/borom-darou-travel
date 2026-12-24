@@ -65,14 +65,14 @@ Principes conservés de l'ancien plan :
 
 | Besoin | Choix |
 |---|---|
-| Interface | React 19, Vite 8, TypeScript strict, React Router, TanStack Query |
+| Interface | React 19, Vite 8, TypeScript strict, React Router 7, TanStack Query |
 | Style | Tailwind CSS 4 (`@tailwindcss/vite`), shadcn/ui, lucide-react, Inter embarquée (`@fontsource-variable/inter`, disponible hors connexion) |
 | Validation | Zod pour les formulaires ; la base revérifie tout |
 | Données | `@supabase/supabase-js`, un seul client dans `src/lib/supabase.ts` |
 | QR | `qrcode` (affichage), `@zxing/browser` (lecture par la caméra, même code sur le site et dans l'application) |
 | Excel | `exceljs`, chargé seulement au clic sur « Exporter » |
-| PWA | `vite-plugin-pwa`, désactivé dans l'application Android |
-| Mobile | Capacitor 9 et ses modules `app`, `app-launcher`, `preferences`, `push-notifications`, `splash-screen`, `status-bar` |
+| PWA | `vite-plugin-pwa`, désactivé dans l'application Android ; ajouté en phase 6 avec les notifications web |
+| Mobile | Capacitor 8 et ses modules `app`, `splash-screen`, puis `preferences` (phase 4) et `push-notifications` (phase 6). Chaque module est ajouté quand il sert. |
 | Tests | Vitest, puis Playwright en fin de projet |
 
 **Conséquence à connaître** : sans rendu côté serveur, l'aperçu d'un lien partagé sur WhatsApp est le même pour tous les voyages (logo, nom, slogan). Le trajet et la date sont donc écrits dans le **texte** du message de partage.
@@ -82,10 +82,10 @@ Principes conservés de l'ancien plan :
 ```
 src/
   main.tsx · App.tsx (routes) · index.css (thème)
-  pages/public/    Accueil, Voyage, Reserver, MesBillets, Billet, Information, Conditions, Guide
+  pages/public/    Accueil, Voyage, Reserver, MesBillets, Billet, Information, Engagements, Avantages, Conditions, Guide
   pages/admin/     Connexion, AValider, Voyages, Voyage, Passagers, Scan, Reglages (avec l'onglet Journal)
   components/      brand, trips, booking, tickets, info, admin, ui
-  hooks/           useTrips, usePassengerSession, useAdmin, useOnline…
+  hooks/           useTrips, useSettings, useOnline, usePassengerSession, useAdmin…
   content/         conditions, guide, engagements, avantages
   lib/
     domain/        règles pures (TypeScript seul)
@@ -93,7 +93,7 @@ src/
     rpc.ts         appel d'une RPC + traduction des codes BDT_… en français
     storage.ts     Preferences (application) ou localStorage (site)
     native.ts      liens externes, bouton retour, barre d'état, push
-    env.ts         les 4 variables VITE_…
+    env.ts         les 4 variables VITE_… (contrôlées par env-schema.ts au démarrage et à la construction)
 supabase/
   migrations/ · functions/ (send-push, send-whatsapp, recover-code) · scripts/ (create-admin.sql) · seed.sql
 android/           généré par Capacitor, versionné
@@ -396,7 +396,12 @@ admin_validate, admin_refuse, expiration
 Aucun message ne contient de nom, de téléphone ni de code : une notification s'affiche sur un écran verrouillé.
 
 - **Push admin** : l'admin l'active depuis l'application, dans les réglages. La déconnexion automatique après 15 min ne la coupe pas, sinon l'organisateur ne serait jamais prévenu. « Se déconnecter » la coupe, et un compte désactivé ne reçoit plus rien. Au toucher, l'application demande la connexion si besoin, puis ouvre « À valider ».
-- **Android seulement en v1** : sur un iPhone ou un ordinateur, l'organisateur n'est pas prévenu et doit ouvrir « À valider ».
+- **Quel que soit le téléphone de l'organisateur** (décision du 24 décembre 2026) :
+  - *Android* : notification de l'application ;
+  - *ordinateur* : notification du navigateur, activée depuis les réglages de l'admin ;
+  - *iPhone* : même notification web, à condition d'avoir ajouté le site à l'écran d'accueil (règle d'Apple). L'écran des réglages l'explique.
+
+  Les trois passent par Firebase et par la même table `device_tokens` (colonne `platform` : `android` ou `web`). Un admin peut activer plusieurs appareils. En secours, « À valider » se relit toutes les 30 s.
 - **Push étudiant** : un téléphone est lié à la **réservation**, pas à la session. Sinon, une session terminée empêcherait le message d'arriver. Un jeton signalé invalide par Firebase est supprimé.
 - **Realtime** : le message ne contient rien, il dit seulement « relis tes fiches ». Repli : relecture toutes les 30 s.
 - **WhatsApp** : sans configuration, les messages ne sont pas mis en file et les options sont masquées. Deux modèles sont à faire approuver par Meta : le code et « réservation validée ».
@@ -421,20 +426,20 @@ La tâche quotidienne passe chez **GitHub Actions** car le site Vercel n'a plus 
 - `android:debug` se construit avec le projet de **test**, `android:apk` et `android:aab` avec la **production** (`vite build --mode development` ou `production`).
 - `versionCode` et `versionName` sont lus dans `package.json` et augmentés par un script à chaque publication.
 - **Signature** : `keystore.properties` et le fichier `.jks` sont ignorés par Git et sauvegardés à deux endroits.
-- **Liens externes** : `@capacitor/app-launcher` laisse Android ouvrir Wave, WhatsApp ou le téléphone. Si l'application visée n'est pas installée, Android ouvre le navigateur ; on affiche donc toujours aussi le numéro à copier.
+- **Liens externes** : de simples liens. Capacitor laisse Android ouvrir Wave, WhatsApp ou le téléphone (à vérifier sur un vrai téléphone en phase 7). Si l'application visée n'est pas installée, Android ouvre le navigateur ; on affiche donc toujours aussi le numéro à copier.
 - **Notifications** : chaque message porte la page à ouvrir (`/admin/a-valider`, `/mes-billets`). L'autorisation est demandée au bon moment, après la première réservation ou depuis les réglages de l'admin, jamais au démarrage.
 - **Hors connexion** : les dernières fiches sont gardées par `storage.ts`, avec « dernière mise à jour à … ». Le billet et son QR restent visibles même si la session a expiré. « Se déconnecter » efface tout.
 - **Liens profonds** : `public/.well-known/assetlinks.json` avec l'empreinte de notre clé **et** celle de Google Play, qui signe de nouveau l'application.
 
-**À installer sur l'ordinateur** (constaté : Node 22.14, JDK 17, SDK Android 34 à 36) :
+**À installer sur l'ordinateur** (constaté : Node 22.14, JDK 17, SDK Android 34 à 36). Seul le JDK manque, et seulement pour la phase 7 :
 
 | Outil | Version | Pour |
 |---|---|---|
-| Node.js | 24 LTS | Capacitor 9 et React Router 8, dès la phase 1 |
+| Node.js | 22.13 ou plus récent | déjà installé |
 | JDK | 21 | compilation Android, phase 7 |
-| SDK Android | plateforme 37 | compilation Android, phase 7 |
+| SDK Android | plateforme 36 | déjà installé |
 
-Capacitor 9 demande Android 8 ou plus récent. Les téléphones plus anciens utilisent le site.
+**Pourquoi Capacitor 8 et React Router 7 ?** Les versions 9 et 8 demandent un Node plus récent que celui installé, et Capacitor 9 demande aussi le SDK 37. Capacitor 8 accepte en plus Android 7. Le passage à Capacitor 9 se fera quand Google Play demandera le SDK 37.
 
 **Play Store** : prévoir une page « Confidentialité » (obligatoire) et, pour un compte personnel récent, une phase de test fermé avant la mise en ligne. Conditions exactes à vérifier au moment de publier.
 
@@ -445,6 +450,7 @@ Capacitor 9 demande Android 8 ou plus récent. Les téléphones plus anciens uti
 | Front (`VITE_…`, publics) | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_SITE_URL`, `VITE_WAVE_PAYMENT_URL` |
 | Vault (lu par la base) | sel de limitation de débit, adresse des Edge Functions, secret partagé |
 | Secrets Supabase (Edge Functions) | secret partagé, `FIREBASE_SERVICE_ACCOUNT`, `WA_TOKEN`, `WA_PHONE_ID`, `WA_VERSION`, `WA_CODE_TEMPLATE`, `WA_VALIDATION_TEMPLATE`, `WA_LANGUAGE` |
+| `.env.local` (ordinateur, projet de test) | les variables publiques seulement |
 | `.env.test` (ordinateur, projet de test) | les variables publiques + clé `service_role` de **test** + `SUPABASE_TEST_PROJECT_REF` |
 
 - **Vercel** : site statique, `vercel.json` réécrit les routes vers `index.html` et redirige les anciens liens. La région `cdg1` n'a plus d'effet, puisqu'aucun code ne s'exécute chez Vercel. **Vercel Pro reste obligatoire** pour un usage commercial.
@@ -546,12 +552,14 @@ Arrêt à la fin de chaque phase : résumé, points à vérifier, commandes à l
 
 Dans `DESIGN.md`, le plan des sièges (§1.2, §3.5) et le compte à rebours ne servent plus en v1. Le badge « Complet · liste d'attente » (§3.3) devient « Complet ». L'assistant (§3.4) passe à 4 étapes.
 
-## V1.16 Points à confirmer
+## V1.16 Décisions et points à confirmer
+
+Accord donné le 24 décembre 2026 : les propositions 1 à 5 sont appliquées. Les points 6 et 7 restent à confirmer.
 
 | # | Question | Proposition |
 |---|---|---|
 | 1 | Un étudiant a payé, sa réservation a expiré et le bus s'est rempli : que devient son acompte ? | Autre bus ou acompte rendu, au choix de l'étudiant. À écrire dans les conditions. |
-| 2 | Le téléphone de l'organisateur est-il un Android ? | Nécessaire pour recevoir « Nouvelle réservation » en v1. Avec un délai de 4 h, c'est important. |
+| 2 | Le téléphone de l'organisateur est-il un Android ? | Peu importe : Android, ordinateur et iPhone sont tous couverts (V1.9). |
 | 3 | Durée de connexion de l'admin **dans l'application** ? | 12 h (15 min sur le site) : sinon, il retape son mot de passe à presque chaque notification. Le verrouillage du téléphone protège déjà l'accès. |
 | 4 | Durée de session de l'étudiant dans l'application ? | 30 jours (12 h sur le site), pour la même raison. |
 | 5 | Notes (étoiles) et page « Apprendre à réserver » : supprimées ? | Oui, elles ne figurent plus dans le périmètre. |
