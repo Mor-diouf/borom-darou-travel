@@ -3,7 +3,7 @@
  * PGlite (Postgres embarqué, en mémoire). Aucun réseau, aucun projet Supabase.
  *
  * Ce que Supabase fournit est remplacé par des bouchons minimaux (build.ts) :
- * rôles anon, authenticated et service_role, schémas auth et storage.
+ * rôles anon, authenticated et service_role, schémas auth, storage et vault.
  *
  * Ce qui demande plusieurs connexions (concurrence) ou la vraie API est testé
  * en ligne (tests/db).
@@ -11,6 +11,10 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { expect } from "vitest";
 
+import type { ReserveResult } from "@/lib/domain/booking-types";
+import type { PublicTripDetail } from "@/lib/domain/public-types";
+
+import { reservePayload, type Passager } from "../payload";
 import { openDatabase } from "./build";
 
 export type Role = "anon" | "authenticated" | "service_role";
@@ -19,6 +23,8 @@ export type Role = "anon" | "authenticated" | "service_role";
 export interface Actor {
   role: Role;
   uid?: string;
+  /** En-têtes HTTP de la requête, dont l'adresse IP. */
+  headers?: Record<string, string>;
 }
 
 export const ANON: Actor = { role: "anon" };
@@ -59,6 +65,9 @@ export class TestDb {
   ): Promise<T[]> {
     return this.pg.transaction(async (tx) => {
       await tx.query(`select set_config('request.jwt.claim.sub', $1, true)`, [actor.uid ?? ""]);
+      await tx.query(`select set_config('request.headers', $1, true)`, [
+        actor.headers ? JSON.stringify(actor.headers) : "",
+      ]);
       await tx.exec(`set local role ${actor.role}`);
       return (await tx.query<T>(sql, params)).rows;
     });
@@ -117,19 +126,7 @@ export class TestDb {
         o.published ?? true,
       ],
     );
-    await this.query(
-      `insert into public.trip_stops (trip_id, position, name, fare)
-       select $1, position, name, fare from public.route_template_stops where origin = $2`,
-      [id, origin],
-    );
-    await this.query(
-      `insert into public.boarding_points (trip_id, stop_id, name, position)
-       select $1, s.id, p.name, p.position
-       from public.route_template_points p
-       left join public.trip_stops s on s.trip_id = $1 and s.name = p.stop_name
-       where p.origin = $2`,
-      [id, origin],
-    );
+    await this.query(`select private.build_trip_route($1, $2)`, [id, origin]);
     return id;
   }
 
@@ -161,6 +158,58 @@ export class TestDb {
     return { booking, passenger: id };
   }
 
+  /** Réserve par la vraie fonction, comme le site. Renvoie la réponse, refus compris. */
+  async reserve(
+    tripId: string,
+    passagers: Passager[],
+    extra: Record<string, unknown> = {},
+    session: string | null = null,
+  ): Promise<Reply<ReserveResult>> {
+    const fiche = await this.rpc<PublicTripDetail>(ANON, "get_public_trip", { p_trip_ref: tripId });
+    return this.rpc(ANON, "passenger_reserve", {
+      p_payload: { ...reservePayload(fiche, passagers), ...extra },
+      p_session: session,
+    });
+  }
+
+  /** Comme reserve(), mais échoue si la réservation est refusée. */
+  async reserveOk(
+    ...args: Parameters<TestDb["reserve"]>
+  ): Promise<ReserveResult & { ids: string[] }> {
+    const r = await this.reserve(...args);
+    if (!r.ok) throw new Error(`Réservation refusée : ${JSON.stringify(r)}`);
+    const rows = await this.query<{ id: string }>(
+      `select id from public.passengers where booking_id = $1 order by created_at`,
+      [r.booking_id],
+    );
+    return { ...r, ids: rows.map((x) => x.id) };
+  }
+
+  /** Fait comme si l'heure limite de cette réservation était passée. */
+  async expire(bookingId: string): Promise<void> {
+    await this.query(
+      `update public.passengers set expires_at = now() - interval '1 minute' where booking_id = $1`,
+      [bookingId],
+    );
+  }
+
+  /** Statuts affichés des passagers d'une réservation, dans l'ordre de saisie. */
+  async statuses(bookingId: string): Promise<string[]> {
+    const rows = await this.query<{ status: string }>(
+      `select status from public.admin_passengers where booking_id = $1 order by created_at`,
+      [bookingId],
+    );
+    return rows.map((r) => r.status);
+  }
+
+  /** Messages en file pour cette réservation. */
+  async messages(bookingId: string): Promise<{ channel: string; kind: string; body: string }[]> {
+    return this.query(
+      `select channel, kind, body from public.outbound_messages where booking_id = $1 order by id`,
+      [bookingId],
+    );
+  }
+
   async freeSeats(tripId: string): Promise<number> {
     return (await this.one<{ n: number }>(`select private.free_seats($1) as n`, [tripId])).n;
   }
@@ -189,6 +238,21 @@ export interface PassengerOptions {
 export interface PassengerIds {
   booking: string;
   passenger: string;
+}
+
+/** Réponse d'une fonction passenger_* : réussite, ou refus avec un code. */
+export type Reply<T> =
+  ({ ok: true } & T) | { ok: false; code: string; details: Record<string, unknown> | null };
+
+/** Vérifie qu'une fonction admin_* refuse avec ce code « BDT_… ». */
+export async function expectRefused(
+  p: Promise<unknown>,
+  code: string,
+  details?: Record<string, unknown>,
+): Promise<void> {
+  const e = (await expectSqlState(p, "P0001", `Refus ${code}`)) as Error & { detail?: string };
+  expect(e.message).toBe(code);
+  if (details) expect(JSON.parse(e.detail ?? "null")).toEqual(details);
 }
 
 /** Vérifie qu'une promesse échoue avec ce code d'erreur Postgres. */

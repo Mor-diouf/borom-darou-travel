@@ -37,6 +37,13 @@ const STUBS = `
     file_size_limit bigint, allowed_mime_types text[]);
   create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text);
   alter table storage.objects enable row level security;
+  create schema vault;
+  create table vault.secrets (id uuid primary key default gen_random_uuid(), name text unique,
+    secret text, description text);
+  create view vault.decrypted_secrets as select id, name, secret as decrypted_secret from vault.secrets;
+  create function vault.create_secret(new_secret text, new_name text, new_description text)
+    returns uuid language sql as $$
+    insert into vault.secrets (secret, name, description) values ($1, $2, $3) returning id $$;
   grant usage on schema public to anon, authenticated, service_role;
   alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
   alter default privileges in schema public grant all on functions to anon, authenticated, service_role;

@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { ANON, expectDenied, SERVICE, TestDb, type Actor } from "./harness";
+import { ANON, expectDenied, expectRefused, SERVICE, TestDb, type Actor } from "./harness";
 
 let db: TestDb;
 let owner: Actor;
@@ -97,7 +97,7 @@ describe("tables", () => {
 });
 
 describe("fonctions", () => {
-  it("le public ne peut appeler que les trois lectures publiques", async () => {
+  it("le public n'appelle que les lectures publiques et les fonctions de l'étudiant", async () => {
     const ouvertes = await db.query<{ nom: string }>(
       `select n.nspname || '.' || p.proname as nom
        from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -108,7 +108,57 @@ describe("fonctions", () => {
       "public.get_public_settings",
       "public.get_public_trip",
       "public.get_public_trips",
+      "public.passenger_cancel",
+      "public.passenger_get_bookings",
+      "public.passenger_login",
+      "public.passenger_logout",
+      "public.passenger_register_device",
+      "public.passenger_reserve",
+      "public.passenger_update_payment_info",
     ]);
+  });
+
+  it("les fonctions système sont fermées aux comptes connectés, même à l'owner", async () => {
+    await expectDenied(db.rpc(owner, "system_notify_expired"));
+    await expectDenied(db.rpc(ANON, "system_claim_messages", { p_channel: "push" }));
+    expect(await db.rpc(SERVICE, "system_has_due_messages")).toBe(false);
+  });
+
+  it("chaque fonction admin_* refuse un compte inconnu ou désactivé", async () => {
+    // Tous les arguments à null : le rôle est vérifié avant tout le reste.
+    const fonctions = await db.query<{ nom: string; types: string[] }>(
+      `select p.proname as nom,
+              array(select format_type(t, null) from unnest(p.proargtypes) t) as types
+       from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'admin\\_%'
+       order by 1`,
+    );
+    expect(fonctions).toHaveLength(20);
+    for (const f of fonctions) {
+      const appel = `select public.${f.nom}(${f.types.map((t) => `null::${t}`).join(", ")})`;
+      await expectDenied(db.as(ANON, appel));
+      await expectRefused(db.as(inconnu, appel), "BDT_FORBIDDEN");
+      await expectRefused(db.as(inactif, appel), "BDT_FORBIDDEN");
+    }
+  });
+
+  it("l'agent est refusé sur les actions réservées à l'owner", async () => {
+    const id = "00000000-0000-0000-0000-000000000000";
+    const reservees: [string, Record<string, unknown>][] = [
+      ["admin_create_trip", { p_payload: {} }],
+      ["admin_update_trip", { p_trip_id: id, p_version: 0, p_payload: {} }],
+      ["admin_set_trip_published", { p_trip_id: id, p_version: 0, p_published: true }],
+      ["admin_save_stops", { p_trip_id: id, p_version: 0, p_stops: "[]" }],
+      ["admin_save_boarding_points", { p_trip_id: id, p_version: 0, p_points: "[]" }],
+      ["admin_delete_trip", { p_trip_id: id, p_version: 0 }],
+      ["admin_restore_trip", { p_trip_id: id }],
+      ["admin_cancel_passenger", { p_passenger_id: id }],
+      ["admin_record_refund", { p_passenger_id: id, p_amount: 1 }],
+      ["admin_void_validation", { p_booking_id: id }],
+      ["admin_update_settings", { p_payload: {} }],
+    ];
+    for (const [nom, args] of reservees) {
+      await expectRefused(db.rpc(agent, nom, args), "BDT_OWNER_ONLY");
+    }
   });
 
   it("une nouvelle fonction est fermée par défaut, dans les deux schémas", async () => {

@@ -31,7 +31,16 @@ export const ERROR_MESSAGES = {
   BDT_BOOKER_QUOTA: "Maximum de cinq places par réservataire pour un même départ.",
   BDT_DUPLICATE_PASSENGER: "Ce passager est déjà inscrit pour ce départ.",
 
+  // Mes billets
+  BDT_LOGIN_FAILED: "Numéro ou code incorrect. Vérifiez puis réessayez.",
+  BDT_SESSION_EXPIRED:
+    "Votre session est terminée. Saisissez à nouveau votre numéro et votre code.",
+  BDT_ALREADY_CONFIRMED:
+    "Votre réservation est déjà validée : elle ne peut plus être annulée ici. Contactez l'organisateur.",
+  BDT_NOT_EDITABLE: "Cette réservation ne peut plus être modifiée.",
+
   // Voyages (administration)
+  BDT_DEPARTURE_PAST: "La date de départ est déjà passée.",
   BDT_PAYMENT_LINK_REQUIRED:
     "Ajoutez le lien de paiement de cette caravane avant de la publier (il commence par https://).",
   BDT_CAPACITY_TOO_SMALL: "Capacité insuffisante : plus de places sont déjà occupées.",
@@ -43,7 +52,9 @@ export const ERROR_MESSAGES = {
 
   // Validation et embarquement (administration)
   BDT_NOT_VALIDABLE: "Cette réservation est annulée ou refusée : elle ne peut plus être validée.",
-  BDT_MOVE_IMPOSSIBLE: "Transfert impossible. Vérifiez le trajet et les places restantes.",
+  BDT_NOT_CONFIRMED: "Ce passager n'est pas validé.",
+  BDT_MOVE_IMPOSSIBLE: "Transfert impossible : choisissez un bus à venir, dans le même sens.",
+  BDT_SEAT_TAKEN: "Ce numéro de place est déjà attribué dans ce bus.",
   BDT_ALREADY_BOARDED: "Ce passager a déjà embarqué.",
   BDT_REFUND_TOO_HIGH: "Le remboursement dépasse le montant versé.",
 } as const;
