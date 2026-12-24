@@ -15,9 +15,18 @@ export class RpcError extends Error {
   }
 }
 
-/** Appelle une fonction SQL. Lève une RpcError si la base refuse ou si le réseau manque. */
-export async function rpc<T>(fonction: string, params?: Record<string, unknown>): Promise<T> {
-  const { data, error, status } = await supabase.rpc(fonction, params);
+/**
+ * Attend une réponse de Supabase : les données, ou une RpcError si la base refuse
+ * ou si le réseau manque. Exemple : `lire<AdminTrip[]>(supabase.from("admin_trips").select())`.
+ */
+export async function lire<T>(
+  requete: PromiseLike<{
+    data: unknown;
+    error: { message?: string; details?: string | null } | null;
+    status: number;
+  }>,
+): Promise<T> {
+  const { data, error, status } = await requete;
   if (!error) return data as T;
 
   // Statut 0 : la requête n'est jamais arrivée jusqu'à Supabase.
@@ -26,6 +35,23 @@ export async function rpc<T>(fonction: string, params?: Record<string, unknown>)
   }
   const { code, details } = parseDbError(error);
   throw new RpcError(code, errorMessage(code, details), details);
+}
+
+/** Appelle une fonction SQL. */
+export function rpc<T>(fonction: string, params?: Record<string, unknown>): Promise<T> {
+  return lire<T>(supabase.rpc(fonction, params));
+}
+
+/** Appelle une fonction admin_*, avec un message adapté à l'équipe si besoin. */
+export async function adminRpc<T>(fonction: string, params?: Record<string, unknown>): Promise<T> {
+  try {
+    return await rpc<T>(fonction, params);
+  } catch (e) {
+    if (e instanceof RpcError && e.code === "BDT_TRIP_DELETED") {
+      throw new RpcError(e.code, "Ce voyage est dans la corbeille : restaurez-le d'abord.");
+    }
+    throw e;
+  }
 }
 
 /**

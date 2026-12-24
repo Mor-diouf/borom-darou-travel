@@ -1,4 +1,10 @@
-import { STATUS_LABELS, STATUS_TONES, type StatusCode, type StatusTone } from "@/lib/domain/status";
+import {
+  STATUS_LABELS,
+  STATUS_SHORT,
+  STATUS_TONES,
+  type StatusCode,
+  type StatusTone,
+} from "@/lib/domain/status";
 import { cn } from "@/lib/utils";
 
 const tones: Record<StatusTone, string> = {
@@ -10,7 +16,16 @@ const tones: Record<StatusTone, string> = {
 };
 
 /** Pastille de statut d'un passager (DESIGN §1.3). */
-export function StatusPill({ status, className }: { status: StatusCode; className?: string }) {
+export function StatusPill({
+  status,
+  short,
+  className,
+}: {
+  status: StatusCode;
+  /** Libellé court (administration). */
+  short?: boolean;
+  className?: string;
+}) {
   return (
     <span
       className={cn(
@@ -19,7 +34,7 @@ export function StatusPill({ status, className }: { status: StatusCode; classNam
         className,
       )}
     >
-      {STATUS_LABELS[status]}
+      {(short ? STATUS_SHORT : STATUS_LABELS)[status]}
     </span>
   );
 }

@@ -79,6 +79,63 @@ export const router = createBrowserRouter([
     path: "admin",
     errorElement: <ErrorPage />,
     hydrateFallbackElement: <></>,
-    lazy: async () => ({ Component: (await import("./pages/admin/Connexion")).Connexion }),
+    lazy: async () => ({ Component: (await import("./pages/admin/AdminLayout")).AdminLayout }),
+    // « handle » : titre de la page et page précédente, lus par AdminLayout
+    children: [
+      {
+        index: true,
+        handle: { title: "À valider" },
+        lazy: async () => ({ Component: (await import("./pages/admin/AValider")).AValider }),
+      },
+      {
+        path: "voyages",
+        handle: { title: "Voyages" },
+        lazy: async () => ({ Component: (await import("./pages/admin/Voyages")).Voyages }),
+      },
+      {
+        path: "voyages/nouveau",
+        handle: { title: "Nouvelle caravane", back: "/admin/voyages" },
+        lazy: async () => ({
+          Component: (await import("./pages/admin/VoyageForm")).VoyageNouveau,
+        }),
+      },
+      {
+        path: "voyages/:id",
+        handle: { title: "Caravane", back: "/admin/voyages" },
+        lazy: async () => ({ Component: (await import("./pages/admin/Voyage")).Voyage }),
+      },
+      {
+        path: "voyages/:id/modifier",
+        handle: { title: "Modifier la caravane", back: ".." },
+        lazy: async () => ({
+          Component: (await import("./pages/admin/VoyageForm")).VoyageModifier,
+        }),
+      },
+      {
+        path: "voyages/:id/liste",
+        handle: { title: "Liste des passagers", back: ".." },
+        lazy: async () => ({ Component: (await import("./pages/admin/VoyageListe")).VoyageListe }),
+      },
+      {
+        path: "passagers",
+        handle: { title: "Passagers" },
+        lazy: async () => ({ Component: (await import("./pages/admin/Passagers")).Passagers }),
+      },
+      {
+        path: "reglages",
+        handle: { title: "Réglages" },
+        lazy: async () => ({ Component: (await import("./pages/admin/Reglages")).Reglages }),
+      },
+      {
+        path: "reglages/journal",
+        handle: { title: "Journal", back: "/admin/reglages" },
+        lazy: async () => ({ Component: (await import("./pages/admin/Journal")).Journal }),
+      },
+      {
+        path: "reglages/:section",
+        handle: { title: "Réglages", back: "/admin/reglages" },
+        lazy: async () => ({ Component: (await import("./pages/admin/Reglages")).ReglagesSection }),
+      },
+    ],
   },
 ]);

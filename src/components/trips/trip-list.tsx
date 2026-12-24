@@ -4,11 +4,17 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Notice } from "@/components/ui/notice";
+import { Tabs } from "@/components/ui/tabs";
 import { useTrips } from "@/hooks/useTrips";
 import type { Origin } from "@/lib/domain/types";
-import { cn } from "@/lib/utils";
 
 import { TripCard } from "./trip-card";
+
+const SENS: { value: Origin | null; label: string }[] = [
+  { value: null, label: "Tous" },
+  { value: "Ziguinchor", label: "De Ziguinchor" },
+  { value: "Dakar", label: "De Dakar" },
+];
 
 /** Liste des départs ouverts, relue toutes les 30 secondes. */
 export function TripList() {
@@ -45,43 +51,12 @@ export function TripList() {
   const visibles = filtrable && sens ? trips.filter((t) => t.origin === sens) : trips;
   return (
     <div className="space-y-4">
-      {filtrable && <Sens choix={sens} onChange={setSens} />}
+      {filtrable && <Tabs label="Sens du voyage" value={sens} onChange={setSens} options={SENS} />}
       <div className="grid gap-4 md:grid-cols-2 md:gap-5">
         {visibles.map((t) => (
           <TripCard key={t.id} trip={t} />
         ))}
       </div>
-    </div>
-  );
-}
-
-/** Choix du sens : tous, depuis Ziguinchor, depuis Dakar. */
-function Sens({ choix, onChange }: { choix: Origin | null; onChange: (s: Origin | null) => void }) {
-  const options = [
-    { sens: null, label: "Tous" },
-    { sens: "Ziguinchor", label: "De Ziguinchor" },
-    { sens: "Dakar", label: "De Dakar" },
-  ] as const;
-  return (
-    <div
-      role="group"
-      aria-label="Sens du voyage"
-      className="flex gap-1 rounded-2xl bg-white p-1 shadow-card md:w-fit"
-    >
-      {options.map((o) => (
-        <button
-          key={o.label}
-          type="button"
-          aria-pressed={choix === o.sens}
-          onClick={() => onChange(o.sens)}
-          className={cn(
-            "min-h-11 grow rounded-xl px-2.5 text-sm font-bold whitespace-nowrap transition-colors md:px-5",
-            choix === o.sens ? "bg-navy-900 text-white" : "text-navy-900 hover:bg-sky-50",
-          )}
-        >
-          {o.label}
-        </button>
-      ))}
     </div>
   );
 }

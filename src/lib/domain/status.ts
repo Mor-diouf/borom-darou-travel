@@ -17,6 +17,13 @@ export const STATUS_LABELS: Record<StatusCode, string> = {
   pending: "En attente de validation",
 };
 
+/** Libellés courts, pour les listes de l'administration. */
+export const STATUS_SHORT: Record<StatusCode, string> = {
+  ...STATUS_LABELS,
+  confirmed: "Validé",
+  pending: "En attente",
+};
+
 export const STATUS_TONES: Record<StatusCode, StatusTone> = {
   cancelled: "neutral",
   refused: "error",

@@ -79,6 +79,8 @@ export interface AdminPassenger {
   payment_reference: string | null;
   /** La référence figure aussi sur une autre réservation : simple avertissement. */
   reference_reused: boolean;
+  /** Nom, numéros et référence, sans accents ni majuscules (recherche). */
+  search: string;
 }
 
 /** Vue admin_journal : une action, et toutes les lignes qu'elle a modifiées. */
