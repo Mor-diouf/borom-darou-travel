@@ -71,7 +71,7 @@ Principes conservés de l'ancien plan :
 | Validation | Zod pour les formulaires ; la base revérifie tout |
 | Données | `@supabase/supabase-js`, un seul client dans `src/lib/supabase.ts` |
 | QR | `uqr` (affichage : très léger, sans dépendance), `@zxing/browser` (lecture par la caméra, même code sur le site et dans l'application) |
-| Excel | `exceljs`, chargé seulement au clic sur « Exporter » |
+| Excel | `write-excel-file` (75 Ko, contre près de 1 Mo pour `exceljs`), chargé seulement au clic |
 | PWA | `vite-plugin-pwa`, désactivé dans l'application Android ; ajouté en phase 6 avec les notifications web |
 | Mobile | Capacitor 8 et ses modules `app`, `splash-screen`, puis `push-notifications` (phase 6). Chaque module est ajouté quand il sert. |
 | Tests | Vitest, puis Playwright en fin de projet |
@@ -183,10 +183,13 @@ Les 15 anciennes migrations décrivaient surtout ce que l'on supprimait. Elles o
 0011_fn_passager        passenger_*
 0012_fn_admin           admin_* + vue admin_passengers
 0013_fn_systeme         expirations, file d'envoi, purge
+--- phase 5 ---
+0014_admin_listes       créer une caravane avec ses arrêts, vues admin_trips et admin_journal
+0015_journal_noms       nom du passager d'un remboursement dans le journal
 --- phase 6 ---
-0014_realtime_cron      signal booking:<id>, pg_cron, pg_net, code par WhatsApp
+0016_realtime_cron      signal booking:<id>, pg_cron, pg_net, code par WhatsApp
 --- phase 7 ---
-0015_import             reprise des anciennes données
+0017_import             reprise des anciennes données
 ```
 
 Le vrai nom d'un fichier commence par une date (`20261224100003_voyages.sql`) : Supabase les applique dans cet ordre.
@@ -279,7 +282,7 @@ Toutes répondent `{ ok: true, … }` ou `{ ok: false, code, details }`. Côté 
 | `admin_void_validation(booking_id, reason)` | owner | corrige une validation faite par erreur : retour en attente, nouveau délai |
 | `admin_update_settings(payload)` | owner | réglages |
 
-Les listes (« À valider », passagers, export) lisent une seule vue, `admin_passengers`, qui contient déjà le statut et le reste à payer. La RLS s'y applique (`security_invoker`). Le journal est lu directement dans `audit.log`, par l'owner seulement.
+Les listes (« À valider », passagers, export) lisent une seule vue, `admin_passengers`, qui contient déjà le statut et le reste à payer. La RLS s'y applique (`security_invoker`). Les voyages et leurs chiffres viennent de `admin_trips`, le journal de `admin_journal` (une ligne par action, owner seulement).
 
 `admin_update_passenger` et `admin_void_validation` ne figurent pas dans la demande. Elles sont gardées car sans elles une faute de frappe sur un billet, ou une validation sur la mauvaise personne, serait impossible à corriger.
 
@@ -417,6 +420,21 @@ Deux précautions sur cet écran :
 - **Expirée, payée, et bus plein** : l'organisateur transfère le passager dans un autre bus puis valide, ou rend l'acompte et refuse avec ce motif.
 - **Scan** : caméra → fiche (nom, bus, « Reste à payer : X F » pour information) → « Embarqué ». Un départ à une autre date affiche un avertissement.
 - **Export Excel** : colonne « Reste à encaisser », total par bus, version chauffeur sans montants, liste imprimable.
+
+### Écrans de l'organisateur (phase 5)
+
+| Adresse | Écran |
+|---|---|
+| `/admin` | « À valider » ; `?onglet=expirees`. La connexion s'affiche à la place de la page demandée tant qu'on n'est pas connecté. |
+| `/admin/voyages` | à venir, passés, corbeille |
+| `/admin/voyages/nouveau` | créer ; `?copie=<id>` reprend la date, le lien, les arrêts et les tarifs d'un autre bus (« Ajouter un bus ») |
+| `/admin/voyages/:id` | places, montants, passagers ; `/modifier`, `/liste` (impression et Excel) |
+| `/admin/passagers` | recherche dans tous les voyages ; `?passager=<id>` ouvre la fiche |
+| `/admin/reglages` | `/contacts`, `/paiement`, `/responsable`, `/textes`, `/journal` |
+
+- Ajouter un réglage au site : une ligne dans `src/lib/domain/settings-form.ts`.
+- Le maximum de places par réservataire (5) n'est pas modifiable dans les réglages : ce nombre figure aussi dans des messages.
+- Excel et impression : sur le site seulement, pas encore dans l'application Android.
 
 ### Textes
 Phrase commune à toutes les pages : « L'acompte de 1 500 F par passager confirme votre place après validation. Le reste est payé le jour du départ auprès de l'organisateur. L'acompte n'est pas remboursable en cas de désistement. » Les 13 conditions sont revues (acompte, délai de 4 h, reste à payer, report, annulation, arrêt dépassé) et passent en version `BDT-13-v4`.
@@ -602,7 +620,7 @@ Arrêt à la fin de chaque phase : résumé, points à vérifier, commandes à l
 | 2. Base | nouvelles migrations, lien de paiement par caravane, lecture publique, données de démonstration, base en ligne recréée |
 | 3. RPC | fonctions et tests (les 17 cas de V1.12 d'abord) |
 | 4. Pages publiques | accueil et contact de l'organisateur, voyage, réservation et paiement Wave, Mes billets, information, conditions, guide. Présentation refaite (`DESIGN.md` §6) |
-| 5. Admin | même présentation que les pages étudiant ; connexion, À valider (en attente et expirées), voyages, passagers, réglages, journal, export |
+| 5. Admin | **terminée.** même présentation que les pages étudiant ; connexion, À valider (en attente et expirées), voyages, passagers, réglages, journal, export |
 | 6. Notifications et scan | Realtime, push admin et étudiant, expiration, WhatsApp, code oublié, scan du billet (son QR est déjà affiché depuis la phase 4) |
 | 7. Livraison | APK signé, Vercel, import, Playwright, README |
 

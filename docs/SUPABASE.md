@@ -90,7 +90,7 @@ Avec un compte connecté par `login`, la CLI utilise un rôle temporaire : le mo
 
 ## Étape 6 bis — Créer les comptes de l'équipe
 
-Rien à faire avant la **phase 5** (administration). Ensuite, pour chaque membre :
+À faire maintenant : sans compte, personne ne peut ouvrir `/admin`. Pour chaque membre :
 
 1. *Authentication → Users → Add user → Create new user* : adresse e-mail, mot de passe d'au moins 10 caractères, **Auto Confirm User** coché.
 2. *SQL Editor → New query* : coller [supabase/scripts/create-admin.sql](../supabase/scripts/create-admin.sql), remplacer l'adresse, le nom et le rôle, puis **Run**.
