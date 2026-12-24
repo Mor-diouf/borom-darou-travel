@@ -1,5 +1,5 @@
 import { WifiOff } from "lucide-react";
-import { Outlet, ScrollRestoration } from "react-router";
+import { Outlet, ScrollRestoration, useLocation } from "react-router";
 
 import { BottomNav } from "@/components/brand/nav";
 import { SiteFooter } from "@/components/brand/site-footer";
@@ -11,6 +11,11 @@ import { useSettings } from "@/hooks/useSettings";
 export function PublicLayout() {
   const settings = useSettings();
   const enLigne = useOnline();
+  const { pathname } = useLocation();
+  // Pendant la réservation, rien ne détourne l'attention : ni menu, ni pied de page.
+  const reservation = pathname.startsWith("/reserver/");
+  // Ces pages ont leur propre barre d'action en bas du téléphone (StickyBar).
+  const barreAction = reservation || pathname.startsWith("/voyages/");
   return (
     <div className="flex min-h-dvh flex-col">
       <a
@@ -29,11 +34,14 @@ export function PublicLayout() {
           Vous êtes hors connexion. Les places affichées ont pu changer.
         </p>
       )}
-      <main id="contenu" className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 md:py-8">
+      <main
+        id="contenu"
+        className={`page flex-1 pt-5 md:py-8 ${reservation ? "pb-[calc(7rem+var(--safe-bottom))]" : "pb-6"}`}
+      >
         <Outlet />
       </main>
-      <SiteFooter settings={settings} />
-      <BottomNav />
+      {!reservation && <SiteFooter settings={settings} />}
+      {!barreAction && <BottomNav />}
       {/* Remonte en haut à chaque nouvelle page et suit les liens « /#voyages » */}
       <ScrollRestoration />
     </div>

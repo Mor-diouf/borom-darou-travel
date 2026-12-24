@@ -23,7 +23,7 @@ export function Information() {
   const residence = [s.manager_residence, s.manager_city].filter(Boolean).join(" · ");
 
   return (
-    <section className="animate-rise overflow-hidden rounded-[18px] bg-[#0b2341] text-white shadow-sm">
+    <section className="animate-rise overflow-hidden rounded-[20px] bg-navy-900 text-white shadow-card">
       <div className="grid gap-6 p-6 md:grid-cols-[220px_1fr] md:p-8">
         <div className="mx-auto aspect-[3/4] w-48 overflow-hidden rounded-[10px] border-2 border-orange-450 md:w-full">
           <img

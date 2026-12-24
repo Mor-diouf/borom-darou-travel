@@ -40,7 +40,7 @@ export function PerkGrid({
         return (
           <article
             key={i}
-            className="animate-rise space-y-3 rounded-[18px] border border-[#d6e4ef] bg-white p-5 shadow-sm"
+            className="animate-rise space-y-3 rounded-[20px] bg-white p-5 shadow-card"
             style={{ animationDelay: `${i * 60}ms` }}
           >
             <div className="flex items-center justify-between">
@@ -62,7 +62,7 @@ export function PerkGrid({
 
 export function ReserveBanner({ text }: { text?: string }) {
   return (
-    <div className="flex flex-col items-center gap-4 rounded-[18px] bg-navy-900 p-6 text-center text-white md:flex-row md:justify-between md:text-left">
+    <div className="flex flex-col items-center gap-4 rounded-[20px] bg-navy-900 p-6 text-center text-white md:flex-row md:justify-between md:text-left">
       {text && <p className="text-lg font-bold">{text}</p>}
       <ButtonLink to="/#voyages" size="lg" className="shrink-0">
         <Ticket aria-hidden /> Réserver ma place <ArrowRight aria-hidden />

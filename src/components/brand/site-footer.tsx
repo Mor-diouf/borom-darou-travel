@@ -17,8 +17,8 @@ export function SiteFooter({ settings }: { settings: PublicSettings }) {
   return (
     <footer className="mt-8 print:hidden">
       <Waves className="h-12 w-full" />
-      {/* Sur mobile, on laisse la place de la barre de navigation fixe */}
-      <div className="-mt-px bg-navy-600 px-4 pt-6 pb-[calc(5rem+var(--safe-bottom))] text-center text-white md:pb-8">
+      {/* Sur mobile, on laisse la place de la barre fixée en bas */}
+      <div className="-mt-px bg-navy-600 px-4 pt-6 pb-[calc(6.5rem+var(--safe-bottom))] text-center text-white md:pb-8">
         <p className="font-bold text-balance">{SIGNATURE}</p>
         <nav aria-label="Liens utiles" className="mt-3 flex flex-wrap justify-center gap-x-5">
           {LIENS.map(({ to, label }) => (

@@ -64,23 +64,31 @@ export function totals(
   };
 }
 
-/** Erreur de chaque fiche (null si la fiche est complète). */
+/** Message à afficher sous chaque champ ; objet vide si la fiche est complète. */
+export type RowErrors = Partial<Record<keyof WizardRow, string>>;
+
+/** Erreurs de chaque fiche. */
 export function rowErrors(
   trip: Pick<PublicTripDetail, "origin" | "boarding_points" | "stops">,
   rows: WizardRow[],
-): (string | null)[] {
+): RowErrors[] {
   const vus = new Set<string>();
   return rows.map((r) => {
+    const e: RowErrors = {};
     const nom = r.fullName.trim();
-    if (nom.length < 2) return "Saisissez le prénom et le nom.";
-    if (!isValidPhone(normalizePhone(r.phone))) return "Saisissez un numéro à 9 chiffres.";
-    if (fareOf(trip, r.stopId) <= 0) return "Choisissez un arrêt.";
-    if (!pointsForStop(trip, r.stopId).some((p) => p.id === r.boardingPointId)) {
-      return "Choisissez le point d'embarquement.";
+    if (nom.length < 2) e.fullName = "Saisissez le prénom et le nom.";
+    if (!isValidPhone(normalizePhone(r.phone))) e.phone = "Saisissez un numéro à 9 chiffres.";
+    if (fareOf(trip, r.stopId) <= 0) {
+      e.stopId =
+        trip.origin === "Dakar" ? "Choisissez votre lieu de montée." : "Choisissez votre arrêt.";
+    } else if (!pointsForStop(trip, r.stopId).some((p) => p.id === r.boardingPointId)) {
+      e.boardingPointId = "Choisissez le point d'embarquement.";
     }
     const cle = identityKey(r.phone, nom);
-    if (vus.has(cle)) return "Ce passager figure deux fois dans le groupe.";
+    if (!e.fullName && !e.phone && vus.has(cle)) {
+      e.fullName = "Ce passager figure deux fois dans le groupe.";
+    }
     vus.add(cle);
-    return null;
+    return e;
   });
 }

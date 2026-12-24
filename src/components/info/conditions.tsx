@@ -38,7 +38,10 @@ const ICONES: Record<ConditionIcon, LucideIcon> = {
 
 const nombre = new Intl.NumberFormat("fr-FR");
 
-/** Les 13 conditions de voyage (DESIGN §3.7) : dépliants numérotés, sans JavaScript. */
+/**
+ * Les 13 conditions de voyage (DESIGN §3.7), en dépliants numérotés. Le titre est
+ * donné par la page « Conditions » ou par la fenêtre de la réservation.
+ */
 export function Conditions({ settings }: { settings: PublicSettings }) {
   const groupes = conditionGroups(settings);
   const debuts = groupes.map((_, i) =>
@@ -46,19 +49,13 @@ export function Conditions({ settings }: { settings: PublicSettings }) {
   );
   return (
     <div className="space-y-6">
-      <div>
-        <p className="text-xs font-semibold tracking-[.15em] text-sky-700 uppercase">
-          {fullBrand(settings)}
-        </p>
-        <h2 className="mt-1 text-2xl font-extrabold tracking-tight">Nos conditions de voyage</h2>
-        <p className="mt-2 text-muted-foreground">
-          Pour faciliter l&apos;organisation des caravanes et respecter les horaires, nous invitons
-          chaque passager à suivre ces 13 conditions.
-        </p>
-      </div>
+      <p className="text-muted-foreground">
+        Pour faciliter l&apos;organisation des caravanes et respecter les horaires, nous invitons
+        chaque passager à suivre ces 13 conditions.
+      </p>
 
       <section className="rounded-xl bg-sky-50 p-4">
-        <h3 className="font-bold">L&apos;essentiel à retenir</h3>
+        <h2 className="font-bold">L&apos;essentiel à retenir</h2>
         <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {essentials(settings).map((e) => (
             <div
@@ -74,7 +71,7 @@ export function Conditions({ settings }: { settings: PublicSettings }) {
 
       {groupes.map((g, gi) => (
         <section key={g.title} className="space-y-2">
-          <h3 className="text-lg font-bold">{g.title}</h3>
+          <h2 className="text-lg font-bold">{g.title}</h2>
           {g.items.map((c, ci) => {
             const Icon = ICONES[c.icon];
             const n = (debuts[gi] ?? 0) + ci + 1;

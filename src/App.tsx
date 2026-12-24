@@ -29,6 +29,10 @@ export const router = createBrowserRouter([
         lazy: async () => ({ Component: (await import("./pages/public/Reserver")).Reserver }),
       },
       {
+        path: "paiement/:id",
+        lazy: async () => ({ Component: (await import("./pages/public/Paiement")).Paiement }),
+      },
+      {
         path: "mes-billets",
         lazy: async () => ({ Component: (await import("./pages/public/MesBillets")).MesBillets }),
       },

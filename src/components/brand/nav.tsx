@@ -15,7 +15,7 @@ const ITEMS = [
     to: "/mes-billets",
     label: "Mes billets",
     icon: Ticket,
-    match: (p: string) => p.startsWith("/mes-billets"),
+    match: (p: string) => p.startsWith("/mes-billets") || p.startsWith("/paiement"),
   },
   {
     to: "/informations",
@@ -38,7 +38,7 @@ export function TopNav() {
             to={to}
             aria-current={actif ? "page" : undefined}
             className={cn(
-              "flex min-h-11 items-center border-b-4 px-3 font-semibold transition-colors hover:text-white",
+              "flex min-h-11 items-center border-b-4 px-2 font-semibold whitespace-nowrap transition-colors hover:text-white lg:px-3",
               actif ? "border-orange-450 text-white" : "border-transparent text-white/85",
             )}
           >
@@ -67,7 +67,7 @@ export function BottomNav() {
                 to={to}
                 aria-current={actif ? "page" : undefined}
                 className={cn(
-                  "flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-semibold transition-colors",
+                  "flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors min-[360px]:text-xs",
                   actif ? "text-orange-400" : "text-white/80",
                 )}
               >

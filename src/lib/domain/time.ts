@@ -16,6 +16,13 @@ const dayFormat = new Intl.DateTimeFormat("fr-FR", {
   year: "numeric",
 });
 
+const dayMonthFormat = new Intl.DateTimeFormat("fr-FR", {
+  timeZone: TIME_ZONE,
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+});
+
 const shortFormat = new Intl.DateTimeFormat("fr-FR", {
   timeZone: TIME_ZONE,
   weekday: "short",
@@ -46,7 +53,7 @@ function valide(d: Date | string | number): Date | null {
 /** « Vendredi 1er janvier 2027 à 00 h 00 » */
 export function formatLongDateTime(d: Date | string | number): string {
   const date = valide(d);
-  return date ? `${formatLongDate(date)} à ${formatTime(date)}` : "Date à préciser";
+  return date ? `${formatLongDate(date)} à\u00a0${formatTime(date)}` : "Date à préciser";
 }
 
 /** « Vendredi 1er janvier 2027 » */
@@ -55,11 +62,17 @@ export function formatLongDate(d: Date | string | number): string {
   return date ? capitaliser(premier(dayFormat.format(date))) : "Date à préciser";
 }
 
-/** « 17 h 30 » */
+/** « Jeudi 31 décembre » (cartes de départ, billets) */
+export function formatDay(d: Date | string | number): string {
+  const date = valide(d);
+  return date ? capitaliser(premier(dayMonthFormat.format(date))) : "Date à préciser";
+}
+
+/** « 17 h 30 », avec des espaces insécables : l'heure n'est jamais coupée en deux lignes. */
 export function formatTime(d: Date | string | number): string {
   const date = valide(d);
   if (!date) return "--";
-  return timeFormat.format(date).replace(":", " h ");
+  return timeFormat.format(date).replace(":", "\u00a0h\u00a0");
 }
 
 /** « Sam. 19 déc. · 17 h 30 » (cartes de voyage) */
@@ -72,7 +85,7 @@ export function formatShortDateTime(d: Date | string | number): string {
 /** Heure « HH:MM » (colonne time de la base) → « 17 h 30 ». */
 export function formatClock(hhmm: string): string {
   const m = /^(\d{2}):(\d{2})/.exec(hhmm);
-  return m ? `${m[1]} h ${m[2]}` : hhmm;
+  return m ? `${m[1]}\u00a0h\u00a0${m[2]}` : hhmm;
 }
 
 /**

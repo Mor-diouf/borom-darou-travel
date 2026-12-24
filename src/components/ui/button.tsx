@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
  * MARINE (jamais blanc sur orange). Hauteur ≥ 44 px pour le doigt.
  */
 export const buttonVariants = cva(
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-center font-bold transition-colors disabled:pointer-events-none disabled:opacity-55 [&_svg]:size-5 [&_svg]:shrink-0",
+  "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 text-center leading-tight font-bold transition-[background-color,border-color,transform] active:scale-[.985] disabled:pointer-events-none disabled:bg-slate-200 disabled:text-slate-600 disabled:shadow-none [&_svg]:size-5 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -27,7 +27,7 @@ export const buttonVariants = cva(
       size: {
         md: "text-base",
         sm: "min-h-10 px-4 text-sm",
-        lg: "min-h-13 px-7 text-lg",
+        lg: "min-h-14 px-7 text-lg",
       },
       block: { true: "w-full", false: "" },
     },

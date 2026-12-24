@@ -39,6 +39,10 @@
   --color-error: #bb4242;
   --color-error-soft: #ffebeb;
 
+  /* Ombre douce des cartes, teintée de marine */
+  --shadow-card: 0 1px 2px rgb(6 40 89 / 0.06), 0 14px 30px -18px rgb(6 40 89 / 0.3);
+  --shadow-bar: 0 -10px 30px -14px rgb(6 40 89 / 0.25);
+
   --animate-rise: rise 0.32s ease-out both;
   @keyframes rise {
     from {
@@ -58,8 +62,8 @@
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 
-  --radius: 1rem;
-  --background: #ffffff;
+  --radius: 0.625rem; /* boutons et champs : 14 px (rounded-xl) */
+  --background: #edf4fb; /* bleu ciel très clair : les cartes blanches ressortent */
   --foreground: #062859;
   --card: #ffffff;
   --card-foreground: #062859;
@@ -132,8 +136,14 @@
   }
   body {
     @apply min-h-dvh bg-background leading-relaxed text-foreground antialiased;
-    /* Fond de page : dégradé blanc → bleu ciel, sur toute la hauteur */
-    background-image: linear-gradient(155deg, #ffffff 0%, #d9efff 100%);
+  }
+  /* Un champ sélectionné ne se cache ni sous l'en-tête, ni sous la barre du bas */
+  html {
+    scroll-padding: 5.5rem 0 7rem;
+  }
+  /* Une fenêtre ouverte : la page derrière ne défile plus */
+  html:has(dialog[open]) {
+    overflow: hidden;
   }
   /* Champs à 16 px minimum : évite le zoom automatique sur mobile */
   input,
@@ -155,5 +165,21 @@
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
     }
+  }
+}
+
+@layer components {
+  /* Cadre des pages : contenu centré, marges de 16 px au minimum. Un enfant
+     « plein » (bandeau d'accueil) prend toute la largeur de l'écran. */
+  .page {
+    display: grid;
+    align-content: start;
+    grid-template-columns: minmax(1rem, 1fr) minmax(0, 64rem) minmax(1rem, 1fr);
+  }
+  .page > * {
+    grid-column: 2;
+  }
+  .page > .plein {
+    grid-column: 1 / -1;
   }
 }

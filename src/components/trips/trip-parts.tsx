@@ -1,76 +1,102 @@
-import { Bus, CalendarClock, Clock, Users } from "lucide-react";
+import { Bus, BusFront, CalendarClock, CalendarDays, Clock } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { gatheringAt } from "@/lib/domain/deadlines";
-import { formatMoney } from "@/lib/domain/money";
-import type { PublicStop, PublicTrip } from "@/lib/domain/public-types";
-import { formatLongDateTime, formatTime, TIME_ZONE } from "@/lib/domain/time";
+import { formatMoneyShort } from "@/lib/domain/money";
+import { terminusOf, type PublicTrip, type PublicTripDetail } from "@/lib/domain/public-types";
+import { formatClock, formatDay, formatLongDateTime, formatTime } from "@/lib/domain/time";
 import { cn } from "@/lib/utils";
 
-const jour = new Intl.DateTimeFormat("fr-FR", { timeZone: TIME_ZONE, day: "numeric" });
-const mois = new Intl.DateTimeFormat("fr-FR", { timeZone: TIME_ZONE, month: "short" });
-const semaine = new Intl.DateTimeFormat("fr-FR", { timeZone: TIME_ZONE, weekday: "short" });
+/** À partir de ce nombre de places, le nombre passe en orange : « Il en reste 3 ». */
+const DERNIERES_PLACES = 5;
 
-/** Bloc calendrier : jour en gros, mois abrégé, heure. */
-export function DateBlock({ iso }: { iso: string }) {
-  const d = new Date(iso);
+/** Bandeau marine en haut d'un billet : la date à gauche, le bus à droite. */
+export function TripBand({
+  trip,
+  children,
+}: {
+  trip: Pick<PublicTrip, "departure_at" | "bus_label">;
+  children?: ReactNode;
+}) {
   return (
-    <time
-      dateTime={iso}
-      className="flex w-18 shrink-0 flex-col items-center self-start overflow-hidden rounded-xl border border-[#d6e4ef] bg-sky-50 text-center leading-tight"
-    >
-      <span className="w-full bg-navy-900 py-1 text-xs font-bold text-white uppercase">
-        {semaine.format(d)}
-      </span>
-      <span className="mt-1 text-3xl font-extrabold tabular-nums">{jour.format(d)}</span>
-      <span className="text-xs font-semibold uppercase">{mois.format(d)}</span>
-      <span className="mt-0.5 mb-1.5 text-xs font-bold whitespace-nowrap text-orange-700 tabular-nums">
-        {formatTime(d)}
-      </span>
-    </time>
+    <div className="flex min-h-12 items-center justify-between gap-3 bg-navy-900 px-5 py-2.5 text-white">
+      <p className="flex items-center gap-2 leading-tight font-bold min-[360px]:shrink-0">
+        <CalendarDays aria-hidden className="size-5 shrink-0 text-orange-400" />
+        <time dateTime={trip.departure_at} className="min-[360px]:whitespace-nowrap">
+          {formatDay(trip.departure_at)}
+        </time>
+      </p>
+      {children ?? (
+        <span className="min-w-0 rounded-lg bg-white/15 px-2.5 py-1 text-right text-sm leading-tight font-bold">
+          {trip.bus_label}
+        </span>
+      )}
+    </div>
   );
 }
 
-/** Jauge de remplissage : places restantes en toutes lettres, jamais la couleur seule. */
-export function SeatsGauge({ free, capacity }: { free: number; capacity: number }) {
-  const pct = capacity > 0 ? Math.round(((capacity - free) / capacity) * 100) : 100;
+/** Trajet : départ, ligne pointillée avec le bus, arrivée. */
+export function RouteLine({
+  from,
+  to,
+  className,
+}: {
+  from: string;
+  to: string;
+  className?: string;
+}) {
+  const trait = <span className="flex-1 border-t-2 border-dotted border-orange-450" />;
   return (
-    <div className="space-y-1.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="flex items-center gap-1.5 text-sm font-semibold">
-          <Users aria-hidden className="size-4 text-sky-700" />
-          {free > 0 ? (
-            <span>
-              <strong className="text-base tabular-nums">{free}</strong>{" "}
-              {free > 1 ? "places disponibles" : "place disponible"} sur {capacity}
-            </span>
-          ) : (
-            <span>Aucune place disponible sur {capacity}</span>
-          )}
-        </p>
-        {free === 0 ? (
-          <span className="rounded-full bg-error-soft px-2.5 py-0.5 text-xs font-bold text-[#8f2b2b]">
-            Complet
-          </span>
-        ) : free <= 5 ? (
-          <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-bold text-orange-700">
-            Dernières places
-          </span>
-        ) : null}
-      </div>
-      <div
-        className="h-2.5 overflow-hidden rounded-full bg-sky-100"
-        role="meter"
-        aria-label="Remplissage du bus"
-        aria-valuemin={0}
-        aria-valuemax={capacity}
-        aria-valuenow={capacity - free}
-      >
-        <div
-          className={cn("h-full rounded-full", free === 0 ? "bg-destructive" : "bg-orange-450")}
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-    </div>
+    <span className={cn("flex items-center gap-2.5 leading-tight font-extrabold", className)}>
+      <span className="min-w-0">{from}</span>
+      <span className="sr-only"> vers </span>
+      <span aria-hidden className="flex min-w-5 flex-1 items-center gap-1">
+        <span className="size-2.5 shrink-0 rounded-full border-2 border-orange-450 max-[359px]:hidden" />
+        {trait}
+        <BusFront className="size-5 shrink-0 text-orange-700" />
+        {trait}
+        <span className="size-2.5 shrink-0 rounded-full bg-orange-450 max-[359px]:hidden" />
+      </span>
+      <span className="min-w-0 text-right">{to}</span>
+    </span>
+  );
+}
+
+/** Trajet complet d'un bus. */
+export function TripRoute({
+  trip,
+  className,
+}: {
+  trip: Pick<PublicTrip, "origin">;
+  className?: string;
+}) {
+  return <RouteLine from={trip.origin} to={terminusOf(trip.origin)} className={className} />;
+}
+
+/** Embarquement, départ et places : les trois chiffres qui font choisir un bus. */
+export function TripFacts({ trip, className }: { trip: PublicTrip; className?: string }) {
+  const n = trip.free_seats;
+  const peu = n > 0 && n <= DERNIERES_PLACES;
+  const cases = [
+    { label: "Embarquement", value: formatClock(trip.boarding_time) },
+    { label: "Départ", value: formatTime(trip.departure_at) },
+    {
+      label: n === 0 ? "Places" : peu ? "Il en reste" : n > 1 ? "Places libres" : "Place libre",
+      value: n === 0 ? "Complet" : n,
+      ton: n === 0 ? "text-destructive" : peu ? "text-orange-700" : undefined,
+    },
+  ];
+  return (
+    <dl className={cn("flex justify-between gap-2", className)}>
+      {cases.map(({ label, value, ton }) => (
+        <div key={label} className="last:text-right">
+          <dt className={cn("text-xs font-medium text-muted-foreground", ton)}>{label}</dt>
+          <dd className={cn("text-base font-extrabold tabular-nums min-[360px]:text-lg", ton)}>
+            {value}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -91,11 +117,11 @@ export function Schedule({ trip, gatheringHours }: { trip: PublicTrip; gathering
     },
   ];
   return (
-    <dl className="grid gap-3">
+    <dl className="grid gap-3.5">
       {lignes.map(({ icon: Icon, label, value }) => (
         <div key={label} className="flex gap-3">
           <Icon aria-hidden className="mt-0.5 size-5 shrink-0 text-orange-700" />
-          <div>
+          <div className="leading-snug">
             <dt className="text-sm text-muted-foreground">{label}</dt>
             <dd className="font-semibold">{value}</dd>
           </div>
@@ -105,22 +131,63 @@ export function Schedule({ trip, gatheringHours }: { trip: PublicTrip; gathering
   );
 }
 
-/** Tarifs par arrêt, avec badge orange (DESIGN §3.4). */
-export function FareTable({ stops }: { stops: PublicStop[] }) {
+/**
+ * Ligne du bus, arrêt par arrêt, avec les tarifs. Depuis Ziguinchor, chaque
+ * arrêt est une destination ; depuis Dakar, c'est un lieu de montée.
+ */
+export function StopsLine({ trip }: { trip: Pick<PublicTripDetail, "origin" | "stops"> }) {
+  const versDakar = trip.origin === "Ziguinchor";
+  const bout = (nom: string, detail: string) => ({ id: nom, nom, detail, fare: null, bout: true });
+  const arrets = trip.stops.map((s, i) => ({
+    id: s.id,
+    nom: s.name,
+    detail: null,
+    fare: s.fare,
+    // Premier lieu de montée depuis Dakar, dernier arrêt depuis Ziguinchor
+    bout: i === (versDakar ? trip.stops.length - 1 : 0),
+  }));
+  const lignes = versDakar
+    ? [bout("Ziguinchor", "Départ"), ...arrets]
+    : [...arrets, bout("Ziguinchor", "Arrivée")];
   return (
-    <ul className="divide-y divide-[#e3ebf3] rounded-xl border border-[#d6e4ef]">
-      {stops.map((s) => (
-        <li key={s.id} className="flex min-h-11 items-center justify-between gap-3 px-3 py-2">
-          <span className="font-medium">{s.name}</span>
-          {s.fare > 0 ? (
-            <span className="rounded-full bg-[#ffe8cc] px-2.5 py-0.5 text-sm font-bold whitespace-nowrap text-[#8a3700]">
-              {formatMoney(s.fare)}
-            </span>
-          ) : (
-            <span className="text-sm text-muted-foreground">Non desservi</span>
-          )}
+    <ol>
+      {lignes.map((l, i) => (
+        <li key={l.id} className="flex items-stretch gap-3">
+          {/* Le trait de la ligne et son point */}
+          <span aria-hidden className="relative flex w-4 shrink-0 items-center justify-center">
+            <span
+              className={cn(
+                "absolute left-1/2 w-0.5 -translate-x-1/2 bg-sky-500/40",
+                i === 0 ? "top-1/2" : "top-0",
+                i === lignes.length - 1 ? "bottom-1/2" : "bottom-0",
+              )}
+            />
+            <span
+              className={cn(
+                "relative rounded-full",
+                l.bout ? "size-4 border-4 border-orange-450 bg-white" : "size-2.5 bg-sky-500",
+              )}
+            />
+          </span>
+          <span
+            className={cn(
+              "flex min-h-11 flex-1 items-center justify-between gap-3 py-1.5",
+              i < lignes.length - 1 && "border-b border-[#e6eef6]",
+            )}
+          >
+            <span className={l.bout ? "font-bold" : "font-medium"}>{l.nom}</span>
+            {l.fare === null ? (
+              <span className="text-sm text-muted-foreground">{l.detail}</span>
+            ) : l.fare > 0 ? (
+              <span className="font-bold whitespace-nowrap tabular-nums">
+                {formatMoneyShort(l.fare)}
+              </span>
+            ) : (
+              <span className="text-sm text-muted-foreground">Non desservi</span>
+            )}
+          </span>
         </li>
       ))}
-    </ul>
+    </ol>
   );
 }

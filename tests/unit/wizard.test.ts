@@ -77,22 +77,28 @@ describe("montants", () => {
 
 describe("rowErrors", () => {
   it("fiche complète : aucune erreur", () => {
-    expect(rowErrors(TRIP, [fiche()])).toEqual([null]);
+    expect(rowErrors(TRIP, [fiche()])).toEqual([{}]);
   });
 
-  it("signale le premier champ manquant de chaque fiche", () => {
+  it("signale chaque champ manquant, sous le bon champ", () => {
     expect(
       rowErrors(TRIP, [
         fiche({ fullName: " A " }),
         fiche({ phone: "77 12" }),
         fiche({ stopId: "" }),
-        fiche({ boardingPointId: "" }),
+        fiche({ fullName: "Fatou Sarr", boardingPointId: "" }),
+        emptyRow(),
       ]),
     ).toEqual([
-      "Saisissez le prénom et le nom.",
-      "Saisissez un numéro à 9 chiffres.",
-      "Choisissez un arrêt.",
-      "Choisissez le point d'embarquement.",
+      { fullName: "Saisissez le prénom et le nom." },
+      { phone: "Saisissez un numéro à 9 chiffres." },
+      { stopId: "Choisissez votre arrêt." },
+      { boardingPointId: "Choisissez le point d'embarquement." },
+      {
+        fullName: "Saisissez le prénom et le nom.",
+        phone: "Saisissez un numéro à 9 chiffres.",
+        stopId: "Choisissez votre arrêt.",
+      },
     ]);
   });
 
@@ -101,6 +107,6 @@ describe("rowErrors", () => {
       fiche({ fullName: "Aïssatou Ndiaye" }),
       fiche({ fullName: "  AÏSSATOU   ndiaye", phone: "771234567" }),
     ]);
-    expect(errs).toEqual([null, "Ce passager figure deux fois dans le groupe."]);
+    expect(errs).toEqual([{}, { fullName: "Ce passager figure deux fois dans le groupe." }]);
   });
 });

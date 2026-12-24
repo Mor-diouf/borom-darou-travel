@@ -14,6 +14,7 @@ import { formatMoney } from "@/lib/domain/money";
 import {
   dakarToInstant,
   formatClock,
+  formatDay,
   formatLongDate,
   formatLongDateTime,
   formatShortDateTime,
@@ -22,16 +23,17 @@ import {
 describe("dates et montants", () => {
   it("« Vendredi 1er janvier 2027 »", () => {
     expect(formatLongDateTime("2027-01-01T00:00:00Z")).toMatch(
-      /^Vendredi 1er janvier 2027 à 00 h 00$/,
+      /^Vendredi 1er janvier 2027 à\u00a000\u00a0h\u00a000$/,
     );
     expect(formatLongDate("2027-01-01T00:00:00Z")).toBe("Vendredi 1er janvier 2027");
     expect(formatLongDate("2027-01-11T00:00:00Z")).toBe("Lundi 11 janvier 2027");
+    expect(formatDay("2026-12-31T19:30:00Z")).toBe("Jeudi 31 décembre");
     expect(formatLongDate("pas une date")).toBe("Date à préciser");
   });
 
   it("formats courts et heures de Dakar", () => {
-    expect(formatShortDateTime("2026-12-19T17:30:00Z")).toBe("Sam. 19 déc. · 17 h 30");
-    expect(formatClock("17:30:00")).toBe("17 h 30");
+    expect(formatShortDateTime("2026-12-19T17:30:00Z")).toBe("Sam. 19 déc. · 17\u00a0h\u00a030");
+    expect(formatClock("17:30:00")).toBe("17\u00a0h\u00a030");
     expect(dakarToInstant("2027-01-10", "18:00").toISOString()).toBe("2027-01-10T18:00:00.000Z");
     expect(() => dakarToInstant("10/01/2027", "18:00")).toThrow();
   });

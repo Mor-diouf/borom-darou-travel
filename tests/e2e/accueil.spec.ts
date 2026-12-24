@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { fauxSupabase, PLEIN } from "./faux-supabase";
+
 test("l'accueil affiche la marque et les départs", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
@@ -28,33 +30,24 @@ test("une adresse ouverte directement fonctionne, une adresse inconnue est expli
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Page introuvable");
 });
 
-/** Remplace la réponse de Supabase : ces deux tests ne dépendent pas des données. */
-const TRIPS = "**/rest/v1/rpc/get_public_trips";
-
 test("un bus complet ne peut pas être réservé", async ({ page }) => {
-  await page.route(TRIPS, (route) =>
-    route.fulfill({
-      json: [
-        {
-          id: "00000000-0000-4000-8000-000000000001",
-          bus_label: "Bus 1",
-          origin: "Ziguinchor",
-          departure_at: "2030-01-02T18:00:00Z",
-          boarding_time: "16:00",
-          capacity: 20,
-          free_seats: 0,
-          min_fare: 8000,
-        },
-      ],
-    }),
-  );
+  (await fauxSupabase(page)).trips = [PLEIN];
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Complet" })).toBeDisabled();
   await expect(page.getByRole("article").getByRole("link", { name: "Réserver" })).toHaveCount(0);
 });
 
+test("on choisit le sens du voyage", async ({ page }) => {
+  await fauxSupabase(page);
+  await page.goto("/");
+  await expect(page.getByRole("article")).toHaveCount(3);
+  await page.getByRole("button", { name: "De Dakar" }).click();
+  await expect(page.getByRole("article")).toHaveCount(1);
+  await expect(page.getByRole("article")).toContainText("Il en reste");
+});
+
 test("une panne de réseau est expliquée, avec un bouton pour réessayer", async ({ page }) => {
-  await page.route(TRIPS, (route) => route.abort());
+  await page.route("**/rest/v1/rpc/get_public_trips", (route) => route.abort());
   await page.goto("/");
   await expect(page.getByText("Connexion impossible.")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("button", { name: "Réessayer" })).toBeVisible();

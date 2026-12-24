@@ -1,61 +1,51 @@
-import { ArrowRight, MapPin } from "lucide-react";
+import { Link } from "react-router";
 
 import { Button, ButtonLink } from "@/components/ui/button";
+import { Perforation } from "@/components/ui/card";
 import { formatMoneyShort } from "@/lib/domain/money";
-import { terminusOf, type PublicTrip } from "@/lib/domain/public-types";
-import { formatClock } from "@/lib/domain/time";
+import type { PublicTrip } from "@/lib/domain/public-types";
 
-import { DateBlock, SeatsGauge } from "./trip-parts";
+import { TripBand, TripFacts, TripRoute } from "./trip-parts";
 
 /**
- * Carte d'un départ (DESIGN §3.3), par ordre de lecture : trajet, date,
- * embarquement, tarif, places, un bouton principal.
+ * Un départ, présenté comme un billet : la date et le trajet en haut, le tarif et
+ * le bouton sur le talon.
  */
 export function TripCard({ trip }: { trip: PublicTrip }) {
-  const complet = trip.free_seats === 0;
   return (
-    <article className="flex animate-rise flex-col gap-4 rounded-[18px] border border-[#d6e4ef] bg-white p-5 shadow-sm transition-shadow hover:shadow-md">
-      <div className="flex gap-4">
-        <DateBlock iso={trip.departure_at} />
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex items-start justify-between gap-2">
-            <span className="rounded-full bg-navy-900 px-2.5 py-0.5 text-xs font-bold text-white">
-              {trip.bus_label}
-            </span>
-            {trip.min_fare !== null && (
-              <span className="rounded-full bg-[#ffe8cc] px-2.5 py-0.5 text-sm font-bold whitespace-nowrap text-[#8a3700]">
-                dès {formatMoneyShort(trip.min_fare)}
-              </span>
-            )}
-          </div>
-          <h3 className="flex flex-wrap items-center gap-x-2 text-xl font-extrabold tracking-tight">
-            {trip.origin}
-            <ArrowRight aria-label="vers" className="size-5 text-orange-700" />
-            {terminusOf(trip.origin)}
-          </h3>
-          <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-            <MapPin aria-hidden className="size-4 shrink-0 text-orange-700" />
-            {trip.origin === "Dakar" ? "Premier embarquement" : "Embarquement"} à{" "}
-            {formatClock(trip.boarding_time)}
-          </p>
-        </div>
+    <article className="relative flex flex-col overflow-hidden rounded-[20px] bg-white shadow-card">
+      <TripBand trip={trip} />
+      <div className="space-y-4 px-5 pt-5 pb-1">
+        <h3>
+          <TripRoute trip={trip} className="text-xl tracking-tight" />
+        </h3>
+        <TripFacts trip={trip} />
       </div>
-
-      <SeatsGauge free={trip.free_seats} capacity={trip.capacity} />
-
-      <div className="mt-auto grid gap-2 sm:grid-cols-2">
-        {complet ? (
-          <Button block disabled>
-            Complet
-          </Button>
+      <Perforation />
+      <div className="mt-auto flex items-end justify-between gap-3 px-5 pb-5">
+        <div className="min-w-0">
+          {trip.min_fare !== null && (
+            <p className="leading-tight">
+              <span className="text-sm text-muted-foreground">dès </span>
+              <span className="text-xl font-extrabold tracking-tight whitespace-nowrap">
+                {formatMoneyShort(trip.min_fare)}
+              </span>
+            </p>
+          )}
+          <Link
+            to={`/voyages/${trip.id}`}
+            className="-mb-1 inline-flex min-h-8 items-center text-sm font-semibold text-sky-700 underline underline-offset-4 hover:text-navy-900"
+          >
+            Arrêts et tarifs
+          </Link>
+        </div>
+        {trip.free_seats === 0 ? (
+          <Button disabled>Complet</Button>
         ) : (
-          <ButtonLink to={`/reserver/${trip.id}`} block>
+          <ButtonLink to={`/reserver/${trip.id}`} className="min-w-32">
             Réserver
           </ButtonLink>
         )}
-        <ButtonLink to={`/voyages/${trip.id}`} variant="outline" block>
-          Arrêts et tarifs
-        </ButtonLink>
       </div>
     </article>
   );
