@@ -1,5 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
+/** Port réservé aux tests : « npm run dev » peut rester ouvert sur le port 3000. */
+const SITE = "http://localhost:3100";
+
 /**
  * Tests de bout en bout : mobile Android émulé + ordinateur.
  * Ils utilisent le projet Supabase de TEST (.env.local) et une version compilée du site.
@@ -10,7 +13,7 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   reporter: [["list"], ["html", { open: "never" }]],
   use: {
-    baseURL: "http://localhost:3000",
+    baseURL: SITE,
     locale: "fr-FR",
     timezoneId: "Africa/Dakar",
     trace: "on-first-retry",
@@ -23,8 +26,8 @@ export default defineConfig({
   ],
   webServer: {
     // « --mode development » : toujours le projet de test, jamais .env.production.
-    command: "npx vite build --mode development && npx vite preview",
-    url: "http://localhost:3000",
+    command: "npx vite build --mode development && npx vite preview --port 3100 --strictPort",
+    url: SITE,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },
