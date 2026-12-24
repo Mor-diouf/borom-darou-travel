@@ -1,8 +1,571 @@
-# Architecture — BOROM DAROU TRAVEL / UASZ (nouvelle version)
+# Architecture — BOROM DAROU TRAVEL / UASZ
+
+> **La partie qui fait foi est la « [v1 définitive](#v1-définitive) » ci-dessous** (24 décembre 2026) : React + Vite + Supabase + Capacitor, acompte unique validé par l'organisateur, sans choix de place ni liste d'attente.
+> Les sections 1 à 19 qui suivent décrivent l'ancien plan (Next.js, sièges, solde). Elles sont gardées pour mémoire ; [V1.15](#v115-ce-qui-reste-valable-de-lancien-plan) indique lesquelles restent valables. En cas de contradiction, la v1 définitive l'emporte.
+> Documents liés : [AUDIT.md](AUDIT.md) (ancienne version) et [DESIGN.md](DESIGN.md) (identité visuelle).
+
+---
+
+# v1 définitive
+
+| | |
+|---|---|
+| [V1.1](#v11-lessentiel) | L'essentiel |
+| [V1.2](#v12-stack-et-vue-densemble) | Stack et vue d'ensemble |
+| [V1.3](#v13-arborescence) | Arborescence |
+| [V1.4](#v14-schéma-de-la-base) | Schéma de la base |
+| [V1.5](#v15-statuts-places-et-expiration) | Statuts, places et expiration |
+| [V1.6](#v16-fonctions-sql-rpc) | Fonctions SQL (RPC) |
+| [V1.7](#v17-sécurité-sans-serveur) | Sécurité sans serveur |
+| [V1.8](#v18-parcours) | Parcours |
+| [V1.9](#v19-notifications-et-tâches-planifiées) | Notifications et tâches planifiées |
+| [V1.10](#v110-application-android-capacitor) | Application Android (Capacitor) |
+| [V1.11](#v111-variables-secrets-et-hébergement) | Variables, secrets et hébergement |
+| [V1.12](#v112-tests) | Tests |
+| [V1.13](#v113-import-des-anciennes-données) | Import des anciennes données |
+| [V1.14](#v114-phases) | Phases |
+| [V1.15](#v115-ce-qui-reste-valable-de-lancien-plan) | Ce qui reste valable de l'ancien plan |
+| [V1.16](#v116-points-à-confirmer) | Points à confirmer |
+
+## V1.1 L'essentiel
+
+- **Un seul paiement dans l'application : l'acompte de 1 500 F par passager.** Le reste (tarif − 1 500 F) se paie le jour du départ, à l'organisateur, hors application.
+- **Réserver bloque la place pendant 4 h** (délai réglable). L'organisateur vérifie l'argent reçu dans Wave, puis appuie sur « Valider » : le billet avec QR est émis.
+- **Sans validation dans le délai, la réservation expire** et ses places se libèrent. L'organisateur peut encore la valider s'il reste des places.
+- **Bus complet = réservation impossible.** Il n'y a pas de liste d'attente.
+- **Rien à déclarer** : la référence du paiement est facultative.
+- **Pas de choix de place** en v1. Un champ `seat_no` facultatif reste disponible pour l'admin.
+- **Un seul code** pour le site (Vercel) et l'application Android (Capacitor).
+- **Pas de serveur à nous.** Le navigateur appelle directement les fonctions SQL de Supabase, qui font tous les contrôles.
+
+Principes conservés de l'ancien plan :
+
+1. La base est l'arbitre : toute règle importante est vérifiée dans une fonction SQL, sous verrou.
+2. Une action = une RPC, journalisée. Aucune écriture directe dans une table, même pour un admin connecté.
+3. Aucune écriture pendant une lecture : « Expirée » est calculé à partir de `expires_at`, jamais écrit.
+4. RLS sur toutes les tables. Le public ne lit aucun nom ni téléphone.
+5. Codes et jetons stockés hachés. Dates en `timestamptz`, affichées en `Africa/Dakar`.
+
+## V1.2 Stack et vue d'ensemble
+
+```
+   Site web (Vercel, fichiers statiques)      Application Android (Capacitor)
+                    └──────────── même build Vite ────────────┘
+                                       │ clé publique (anon)
+          ┌────────────────────────────┼─────────────────────────────┐
+          ▼                            ▼                             ▼
+   RPC SQL (PostgREST)        Auth · Storage · Realtime        Edge Functions
+   get_public_* passenger_*   admins   photo   signal          send-push
+   admin_*                                     « changé »      send-whatsapp
+          │                                                    recover-code
+          ▼                                                          │
+   PostgreSQL : tables + RLS + journal                               ▼
+   file d'envoi ── pg_net / pg_cron ──► Edge Functions ──► Firebase · WhatsApp
+```
+
+| Besoin | Choix |
+|---|---|
+| Interface | React 19, Vite 8, TypeScript strict, React Router, TanStack Query |
+| Style | Tailwind CSS 4 (`@tailwindcss/vite`), shadcn/ui, lucide-react, Inter embarquée (`@fontsource-variable/inter`, disponible hors connexion) |
+| Validation | Zod pour les formulaires ; la base revérifie tout |
+| Données | `@supabase/supabase-js`, un seul client dans `src/lib/supabase.ts` |
+| QR | `qrcode` (affichage), `@zxing/browser` (lecture par la caméra, même code sur le site et dans l'application) |
+| Excel | `exceljs`, chargé seulement au clic sur « Exporter » |
+| PWA | `vite-plugin-pwa`, désactivé dans l'application Android |
+| Mobile | Capacitor 9 et ses modules `app`, `app-launcher`, `preferences`, `push-notifications`, `splash-screen`, `status-bar` |
+| Tests | Vitest, puis Playwright en fin de projet |
+
+**Conséquence à connaître** : sans rendu côté serveur, l'aperçu d'un lien partagé sur WhatsApp est le même pour tous les voyages (logo, nom, slogan). Le trajet et la date sont donc écrits dans le **texte** du message de partage.
+
+## V1.3 Arborescence
+
+```
+src/
+  main.tsx · App.tsx (routes) · index.css (thème)
+  pages/public/    Accueil, Voyage, Reserver, MesBillets, Billet, Information, Conditions, Guide
+  pages/admin/     Connexion, AValider, Voyages, Voyage, Passagers, Scan, Reglages (avec l'onglet Journal)
+  components/      brand, trips, booking, tickets, info, admin, ui
+  hooks/           useTrips, usePassengerSession, useAdmin, useOnline…
+  content/         conditions, guide, engagements, avantages
+  lib/
+    domain/        règles pures (TypeScript seul)
+    supabase.ts    client unique
+    rpc.ts         appel d'une RPC + traduction des codes BDT_… en français
+    storage.ts     Preferences (application) ou localStorage (site)
+    native.ts      liens externes, bouton retour, barre d'état, push
+    env.ts         les 4 variables VITE_…
+supabase/
+  migrations/ · functions/ (send-push, send-whatsapp, recover-code) · scripts/ (create-admin.sql) · seed.sql
+android/           généré par Capacitor, versionné
+tests/             unit · sql · db · e2e
+docs/ · legacy/ · scripts/
+```
+
+`src/lib/domain/` garde sa forme (TypeScript pur, testé), mais **ne peut pas rester inchangé** : les statuts, les montants et les échéances ont changé.
+
+| Module | Sort |
+|---|---|
+| `codes`, `identity`, `money`, `routes`, `time` | Inchangés |
+| `status`, `payments`, `deadlines`, `trips`, `types`, `errors`, `public-types`, `wizard`, `booking-view`, `schemas/reservation` | Adaptés aux nouvelles règles |
+| `action-result` | Devient `lib/rpc.ts` |
+| `seats` | Supprimé |
+
+## V1.4 Schéma de la base
+
+17 tables au lieu de 26. Schémas : `public` (tables et RPC), `private` (aides internes, jamais exposées par l'API), `audit` (journal).
+
+| Table | Contenu | Changement |
+|---|---|---|
+| `admins` | comptes `owner` / `agent` | inchangée |
+| `public_settings` | marque, responsable, textes, numéros d'appel et WhatsApp de l'organisateur, Orange Money, Mixx, `deposit_amount` (1 500), `max_seats_per_booker` (5), `booking_expiry_hours` (4), `whatsapp_enabled` | sans frais d'annulation ni délai de 5 min ; absorbe `private_settings` |
+| `route_templates`, `…_stops`, `…_points` | itinéraires, tarifs et points par défaut | inchangées |
+| `trips` | bus, sens, dates, capacité, publication, corbeille, `version` | sans échéances d'acompte et de solde ni délai de paiement |
+| `trip_stops`, `boarding_points` | arrêts + tarifs, points d'embarquement | inchangées |
+| `bookings` | réservataire, code haché, conditions acceptées, indices de paiement | sans `payment_plan` ; voir ci-dessous |
+| `passengers` | voir ci-dessous | simplifiée |
+| `refunds` | remboursement déjà effectué, consigné par l'owner | inchangée |
+| `passenger_moves` | historique des transferts | inchangée |
+| `outbound_messages` | file d'envoi push et WhatsApp | ajoute `channel` et le destinataire (une réservation, ou les admins) |
+| `private.passenger_sessions` | jeton haché, réservations ouvertes, expiration | **nouvelle** |
+| `private.device_tokens` | téléphone à notifier, pour une réservation **ou** pour un admin | **nouvelle** |
+| `private.rate_limits` | compteurs de limitation de débit | inchangée |
+| `audit.log` | journal | inchangée |
+
+Supprimées : `trip_seats`, `payments`, `payment_declarations`, `declaration_passengers`, `payment_allocations`, `payment_intents`, `payment_provider_events`, `notifications`, `daily_summaries`, `ratings`, `private_settings`.
+
+```sql
+create type passenger_state as enum ('pending', 'confirmed', 'refused', 'cancelled');
+
+-- bookings (colonnes liées au paiement, toutes facultatives : de simples indices)
+  payment_method     payment_method,   -- wave | orange_money | mixx
+  payer_phone        text,             -- « Numéro qui a payé », prérempli avec le réservataire
+  payment_reference  text,             -- jamais obligatoire, jamais unique
+  request_id         uuid unique,      -- voir V1.7, réseau instable
+  expiry_notified_at timestamptz       -- rempli par la tâche planifiée, pas par une lecture
+
+-- passengers (colonnes utiles)
+  booking_id, trip_id, full_name, phone, stop_id, boarding_point_id,
+  price          int  not null,            -- tarif FIGÉ à la réservation (recalculé si transfert)
+  deposit_amount int  not null,            -- acompte demandé, copié des réglages
+  paid_amount    int  not null default 0,  -- 0, puis l'acompte une fois validé
+  state          passenger_state not null default 'pending',
+  expires_at     timestamptz not null,     -- min(création + délai réglable, départ)
+  seat_no        smallint,                 -- facultatif, saisi par l'admin
+  confirmed_at, confirmed_by, refuse_reason,
+  cancelled_at, cancelled_by, cancel_reason, boarded_at, boarded_by
+```
+
+- **Pourquoi plus de table de paiements ?** Il n'y a plus qu'un montant possible, validé à la main, et une référence facultative. Le passager porte le montant, le journal garde qui a validé et quand. Une table `payments` reviendra en v2 avec le paiement en ligne.
+- **Pourquoi `deposit_amount` et `paid_amount` ?** Les anciens passagers importés ont parfois déjà tout payé. Leur reste à payer doit être 0, pas « tarif − 1 500 ».
+- **Places réservées au staff** : il n'y a plus de siège à bloquer ; l'admin baisse la capacité du voyage.
+
+### Migrations
+Les 15 migrations actuelles décrivent surtout ce que l'on supprime. Elles sont **réécrites en une série courte et lisible**, puis la base en ligne est vidée et recréée. C'est possible tant qu'aucune production n'existe (à confirmer, V1.16). Le 24 décembre 2026, la base en ligne ne contenait que deux voyages « DÉMO » : aucune réservation, aucun compte admin, aucun réglage. Après cela, la règle habituelle reprend : une migration appliquée ne se modifie plus.
+
+```
+0001_types.sql           extensions, schémas, types
+0002_reglages_admins.sql admins, réglages, modèles d'itinéraires
+0003_voyages.sql         trips, trip_stops, boarding_points
+0004_reservations.sql    bookings, passengers, refunds, passenger_moves
+0005_technique.sql       sessions, appareils, débit, file d'envoi
+0006_journal.sql         audit.log + déclencheurs
+0007_securite.sql        droits, RLS, Storage
+0008_donnees.sql         réglages par défaut, itinéraires
+0009_fn_internes.sql     rôles, codes, statuts, places, débit
+0010_fn_public.sql       get_public_*, passenger_*
+0011_fn_admin.sql        admin_* + vue admin_passengers
+0012_fn_systeme.sql      file d'envoi, expirations, purge, import
+0013_realtime_cron.sql   (phase 6) signal booking:<id>, pg_cron, pg_net
+```
+
+## V1.5 Statuts, places et expiration
+
+### Statuts
+Le statut affiché est calculé par `private.passenger_status()` en SQL et par `domain/status.ts`, avec la même table. Un test vérifie que les deux concordent.
+
+| Ordre | Statut affiché | Condition |
+|---|---|---|
+| 1 | **Annulée** | `cancelled` : par l'étudiant avant validation, ou par l'owner |
+| 2 | **Refusée** | `refused` par l'admin (rare), motif visible |
+| 3 | **Embarqué** | `confirmed` et `boarded_at` rempli |
+| 4 | **Acompte validé · billet émis** | `confirmed` |
+| 5 | **Expirée** | `pending` et `expires_at` dépassé ; encore validable s'il reste des places |
+| 6 | **En attente de validation** | `pending` |
+
+```
+                       ┌── Annuler ma demande ──► Annulée
+ Réserver ─► En attente┼── Refuser ─────────────► Refusée
+                │      └── Valider ─────────────► Acompte validé ── scan ──► Embarqué
+                │ 4 h                                  ▲
+                └────► Expirée ── Valider, s'il reste ─┘
+                                  des places
+```
+
+### Places
+**Places disponibles = capacité − (passagers en attente non expirés + passagers validés, embarqués compris).**
+
+```sql
+capacity - count(*) filter (where state = 'confirmed'
+                               or (state = 'pending' and expires_at > <heure actuelle>))
+```
+
+- Une réservation expirée libère ses places **à la seconde près**, sans attendre une tâche planifiée : le comptage applique `expires_at` directement.
+- Refus et annulation libèrent les places tout de suite.
+- La capacité d'un voyage ne peut pas descendre sous le nombre de places occupées.
+- **Heure lue après le verrou.** Les fonctions qui écrivent utilisent `clock_timestamp()` une fois le voyage verrouillé, pas `now()`. En SQL, `now()` donne l'heure du **début** de la transaction : une validation qui a patienté derrière une autre croirait la réservation encore valable, alors que sa place vient d'être prise.
+
+### Expiration
+- `expires_at` = le plus tôt entre « création + 4 h » et l'heure de départ. Changer le réglage ne modifie que les réservations suivantes.
+- Une tâche `pg_cron` envoie la notification d'expiration. Elle ne change aucun statut : elle note seulement que le message est parti.
+
+### Autres calculs
+- **Reste à payer** = tarif − acompte, jamais négatif. Avant validation, il est calculé avec l'acompte demandé.
+- **Reste à encaisser d'un bus** = somme des restes à payer des passagers validés.
+- **Passager actif** (quota et doublons) = en attente non expiré, validé ou embarqué. Refusé, expiré et annulé ne comptent pas.
+- **Même départ** = même sens, même date et heure, tous bus confondus.
+- **Doublon** = même téléphone et même nom (majuscules et espaces ignorés).
+
+## V1.6 Fonctions SQL (RPC)
+
+### Public (`anon`)
+| Fonction | Rôle |
+|---|---|
+| `get_public_settings()` | réglages publics, dont les numéros de l'organisateur |
+| `get_public_trips()` | départs ouverts : trajet, date, embarquement, places disponibles, « dès X F ». Un bus complet reste affiché. |
+| `get_public_trip(ref)` | fiche : arrêts, tarifs, points ; accepte aussi un ancien identifiant |
+
+### Passager (`anon`, jeton de session en paramètre)
+| Fonction | Rôle |
+|---|---|
+| `passenger_reserve(payload)` | tous les contrôles, puis création et **blocage des places**. Renvoie **une seule fois** le code et un jeton. |
+| `passenger_login(phone, code)` | renvoie un jeton de session |
+| `passenger_get_bookings(token)` | fiches, statuts, heure d'expiration, montants, billets. Lecture seule. |
+| `passenger_update_payment_info(token, booking_id, method, payer_phone, reference)` | indices facultatifs pour l'organisateur ; possible tant que la réservation est en attente ou expirée |
+| `passenger_cancel(token, booking_id)` | « Annuler ma demande » : toute la réservation, tant qu'elle n'est pas validée. Libère les places. |
+| `passenger_register_device(token, device_token, platform)` | téléphone à notifier |
+| `passenger_logout(token)` | ferme la session |
+
+### Administration (`authenticated` + `private.require_role`)
+| Fonction | Rôle min. | Effet |
+|---|---|---|
+| `admin_create_trip`, `admin_update_trip`, `admin_set_trip_published`, `admin_save_stops`, `admin_save_boarding_points`, `admin_delete_trip`, `admin_restore_trip` | owner | voyages, tarifs, points, corbeille |
+| `admin_validate(booking_id, passenger_ids?)` | agent | voir ci-dessous |
+| `admin_refuse(booking_ids[], reason)` | agent | en attente ou expirée ; plusieurs à la fois, pour les cas d'abus |
+| `admin_move_passenger(passenger_id, to_trip_id)` | agent | même sens, place libre obligatoire. L'acompte suit, le tarif et le reste à payer sont recalculés. |
+| `admin_update_passenger(passenger_id, payload)` | agent | corriger un nom, un téléphone, un arrêt, un point, ou remplir `seat_no` |
+| `admin_rotate_booking_code(booking_id)` | agent | nouveau code affiché une fois ; ferme les sessions ouvertes |
+| `admin_check_ticket(token, trip_id)` | agent | lecture seule : valide, déjà embarqué, autre bus, non validé, annulé, inconnu |
+| `admin_board_passenger(passenger_id)` | agent | « Embarqué », une seule fois. Le montant n'est jamais bloquant. |
+| `admin_register_device(device_token, platform)`, `admin_unregister_device(device_token)` | agent | recevoir ou non les « Nouvelle réservation » sur ce téléphone |
+| `admin_cancel_passenger(passenger_id, reason)` | owner | annule une réservation validée ; libère la place, l'acompte est conservé |
+| `admin_record_refund(…)` | owner | consigne un remboursement déjà fait |
+| `admin_void_validation(booking_id, reason)` | owner | corrige une validation faite par erreur : retour en attente, nouveau délai |
+| `admin_update_settings(payload)` | owner | réglages |
+
+Les listes (« À valider », passagers, export) lisent une seule vue, `admin_passengers`, qui contient déjà le statut et le reste à payer. La RLS s'y applique (`security_invoker`). Le journal est lu directement dans `audit.log`, par l'owner seulement.
+
+`admin_update_passenger` et `admin_void_validation` ne figurent pas dans la demande. Elles sont gardées car sans elles une faute de frappe sur un billet, ou une validation sur la mauvaise personne, serait impossible à corriger.
+
+### `passenger_reserve`, pas à pas
+1. Compte l'essai (limitation de débit), puis vérifie le honeypot et les conditions.
+2. Verrouille les bus de ce départ (`select … for update`), toujours dans le même ordre. Deux réservations simultanées passent donc l'une après l'autre.
+3. Compte les places. S'il en manque **pour tout le groupe** : `BDT_BUS_FULL` avec le nombre de places restantes, et rien n'est écrit.
+4. Relit le tarif et les points en base, contrôle le quota de 5 et les doublons.
+5. Crée la réservation, met en file la notification de l'admin, renvoie le code et le jeton.
+
+### `admin_validate`, pas à pas
+1. Verrouille les mêmes bus.
+2. Déjà validée (double appui, ou deux admins en même temps) : répond « déjà validée », sans second message à l'étudiant.
+3. Annulée ou refusée : `BDT_NOT_VALIDABLE`.
+4. Revérifie que la capacité suffit. Pour une réservation en attente, la place est déjà comptée : c'est toujours le cas. Pour une réservation **expirée**, il peut manquer des places : `BDT_BUS_FULL` avec le nombre restant, et rien n'est écrit.
+5. Expirée seulement : revérifie aussi le quota et les doublons, car l'étudiant a pu refaire une réservation entre-temps. Sans ce contrôle, il occuperait deux places.
+6. Passe les passagers à `confirmed`, remplit `paid_amount`, met en file la notification, envoie le signal Realtime.
+
+Par défaut, « Valider » porte sur toute la réservation. `passenger_ids` permet d'en valider une partie (menu « … »), par exemple si l'argent reçu ne couvre que 2 passagers sur 3, ou s'il ne reste que 2 places pour un groupe expiré.
+
+### Système (`service_role`, Edge Functions et `pg_cron` seulement)
+`system_notify_expired`, `system_claim_messages`, `system_finish_message`, `system_has_due_messages`, `system_rotate_code`, `system_verify_code`, `system_purge`, `system_import_legacy`.
+
+## V1.7 Sécurité sans serveur
+
+La clé publique est visible par tout le monde : **n'importe qui peut appeler les RPC avec un script**. Chaque fonction part de ce principe.
+
+**Erreurs et compteurs.** Quand une fonction SQL lève une erreur, Postgres annule tout, y compris le compteur d'essais : un robot pourrait alors tester des codes sans limite. Les fonctions `passenger_*` ne lèvent donc pas d'erreur vers l'extérieur :
+
+```sql
+-- 1. compter l'essai (conservé quoi qu'il arrive)
+if not private.hit_rate_limit(...) then return '{"ok": false, "code": "BDT_RATE_LIMITED"}'; end if;
+-- 2. faire le travail dans un sous-bloc : en cas d'erreur, seul ce bloc est annulé
+begin
+  return private.do_reserve(payload);          -- { ok: true, ... }
+exception when raise_exception then
+  return jsonb_build_object('ok', false, 'code', sqlerrm, ...);
+end;
+```
+
+**Limites de débit** (clés hachées avec un sel stocké dans Vault) :
+
+| Action | Par IP | Par numéro ou réservation |
+|---|---|---|
+| Réserver | 30 / 10 min | 10 / heure par numéro |
+| Se connecter à « Mes billets » | 60 / 15 min | 6 / 15 min par numéro |
+| Indices de paiement, annulation | — | 20 / 10 min par réservation |
+| Code oublié | 10 / heure | 1 / 5 min et 3 / jour par numéro |
+
+- Les limites par IP sont plus larges que dans l'ancien plan (5 réservations / 10 min) : le Wi-Fi du campus et les opérateurs mobiles donnent la **même IP** à beaucoup d'étudiants.
+- L'IP est lue dans `cf-connecting-ip`, à défaut dans la **dernière** valeur de `x-forwarded-for`. La première valeur peut être falsifiée par l'appelant. Le comportement exact est à vérifier sur le projet en phase 3.
+
+**Risque accepté : les fausses réservations.** Une demande bloque des places pendant 4 h sans aucun paiement. Quelqu'un de malveillant peut donc remplir un bus de 60 places avec 12 demandes de 5 passagers sous de faux numéros, et aucune limite par IP ne l'empêche sans bloquer aussi le campus. Réponses prévues :
+1. l'organisateur reçoit une notification à chaque réservation et voit l'abus tout de suite ;
+2. « Refuser » accepte plusieurs réservations à la fois et libère les places aussitôt ;
+3. le délai se raccourcit dans les réglages ;
+4. si l'abus se répète, on ajoutera un contrôle anti-robot (Cloudflare Turnstile) devant la réservation.
+
+**Session passager.** Jeton de 32 octets aléatoires, stocké en SHA-256, valable 12 h. Régénérer un code ferme les sessions de la réservation. Réserver en étant déjà connecté ajoute la réservation à la session en cours.
+
+**Réseau instable.** Si la réponse d'une réservation se perd, l'étudiant n'a pas son code et une nouvelle tentative serait refusée comme doublon. Le navigateur envoie donc un `request_id` unique : renvoyer la même demande rend la même réservation, avec un code neuf, sans bloquer d'autres places.
+
+**Autres protections**
+- Honeypot vérifié dans la RPC. Tarif, points, quota, doublons et places relus en base.
+- En-têtes dans `vercel.json` : CSP limitée à Supabase, caméra autorisée pour notre site seulement, `frame-ancestors 'none'`.
+- Edge Functions appelées par la base : secret partagé (Vault + secrets Supabase), comparé dans la fonction.
+- `service_role` : uniquement dans les Edge Functions, et sur l'ordinateur pour le projet de **test**.
+- Les fichiers `.env.local` et `.env.test` changent de noms de variables (`NEXT_PUBLIC_…` → `VITE_…`).
+
+**Administrateurs**
+- Supabase Auth, inscriptions fermées. Le compte est créé dans le tableau de bord Supabase, puis `supabase/scripts/create-admin.sql`, collé dans l'éditeur SQL, lui donne le rôle `owner` ou `agent`. La clé `service_role` de production ne passe donc jamais par l'ordinateur.
+- Inactivité : avertissement à 13 min, déconnexion à 15 min, y compris au retour dans l'application. **Limite à connaître** : sans serveur, ce contrôle est fait par le navigateur. Supabase peut aussi l'imposer côté serveur, mais seulement avec le plan Pro.
+
+## V1.8 Parcours
+
+### Accueil
+- Liste des départs : « Ziguinchor → Dakar · samedi 2 janvier à 18 h », embarquement, arrêts et tarifs, places disponibles. La liste est relue toutes les 30 s.
+- **Bus complet** : le bouton devient « Complet » et est désactivé. Il redevient actif si des places se libèrent.
+- Sous la liste, un encadré : « **Aucun départ ne vous convient ? Contactez l'organisateur** », avec les boutons Appeler et WhatsApp. La demande d'un nouveau voyage se fait hors application ; l'organisateur crée ensuite le voyage dans l'admin.
+
+### Réservation et paiement
+1. **Voyage** : rappel du départ choisi.
+2. **Passagers** : 1 à 5, sans dépasser les places disponibles ; arrêt et point d'embarquement pour chacun.
+3. **Récapitulatif et conditions**, puis le bouton « **Réserver et payer** ». La réservation est créée et les places sont bloquées.
+4. **Paiement** : l'écran affiche le **code**, puis ouvre directement Wave. Il contient :
+   - le montant : 1 500 F × passagers, avec « Copier le montant » ;
+   - « Place gardée jusqu'à 22 h 15 » ;
+   - un bouton « Payer avec Wave », pour rouvrir le lien ;
+   - les numéros Orange Money et Mixx en alternative ;
+   - « Numéro qui a payé » (prérempli) et « Référence », facultatifs.
+
+Deux précautions sur cet écran :
+- **Le lien Wave actuel ne contient pas le montant** : l'étudiant le saisit dans Wave, d'où « Copier le montant ». Certains navigateurs bloquent aussi une ouverture automatique ; le bouton reste donc toujours visible.
+- **Le code ne doit pas se perdre** pendant le passage dans Wave. Il est gardé sur l'appareil et réaffiché au retour, jusqu'à « J'ai noté mon code ».
+
+### Mes billets
+- En attente : heure limite, montant, moyens de paiement, indices facultatifs, « **Annuler ma demande** ». La confirmation prévient : « Si vous avez déjà payé, n'annulez pas : contactez l'organisateur. »
+- Expirée : « Votre réservation a expiré faute de validation. Si vous avez payé, contactez l'organisateur. », avec Appeler et WhatsApp.
+- Validée : un billet QR par passager, avec tarif, acompte versé et **reste à payer le jour du départ**.
+
+### Organisateur
+- **« À valider »**, deux onglets :
+  - *En attente* : celles qui expirent le plus tôt en premier, avec le temps restant. Le compteur porte sur cet onglet et est relu toutes les 30 s.
+  - *Expirées* : encore validables, avec les places restantes du bus. Affichées jusqu'au lendemain du départ.
+- Chaque carte montre le nom, le numéro qui a payé, le montant attendu, le moyen et la référence éventuelle. Bouton principal « **Valider** » ; « Refuser » et « Valider une partie » sont dans le menu « … ».
+- Si une référence figure déjà sur une autre réservation, la carte affiche un simple avertissement. Rien n'est bloqué.
+- **Expirée, payée, et bus plein** : l'organisateur transfère le passager dans un autre bus puis valide, ou rend l'acompte et refuse avec ce motif.
+- **Scan** : caméra → fiche (nom, bus, « Reste à payer : X F » pour information) → « Embarqué ». Un départ à une autre date affiche un avertissement.
+- **Export Excel** : colonne « Reste à encaisser », total par bus, version chauffeur sans montants, liste imprimable.
+
+### Textes
+Phrase commune à toutes les pages : « L'acompte de 1 500 F par passager confirme votre place après validation. Le reste est payé le jour du départ auprès de l'organisateur. L'acompte n'est pas remboursable en cas de désistement. » Les 13 conditions sont revues (acompte, délai de 4 h, reste à payer, report, annulation, arrêt dépassé) et passent en version `BDT-13-v4`.
+
+## V1.9 Notifications et tâches planifiées
+
+```
+passenger_reserve ─────► file ──pg_net──► send-push ──► Firebase ──► téléphone de l'admin
+admin_validate, admin_refuse, expiration
+   ├─► signal Realtime « booking:<id> » ──► « Mes billets » se relit (site et application ouverte)
+   └─► file ──pg_net──┬─► send-push     ──► Firebase ──► téléphone de l'étudiant
+                      └─► send-whatsapp ──► Meta (validation seulement, si configuré)
+```
+
+| Événement | Destinataire | Message | Au toucher |
+|---|---|---|---|
+| Nouvelle réservation | admins actifs | « Nouvelle réservation · 2 passagers · 3 000 F · Bus 1 · 2 janvier » | « À valider » |
+| Validation | étudiant | « Votre réservation est validée ! Votre billet est prêt. » | billet |
+| Expiration | étudiant | « Votre réservation a expiré faute de validation. Si vous avez payé, contactez l'organisateur. » | « Mes billets » |
+| Refus | étudiant | « Votre réservation a été refusée. » (motif dans l'application) | « Mes billets » |
+
+Aucun message ne contient de nom, de téléphone ni de code : une notification s'affiche sur un écran verrouillé.
+
+- **Push admin** : l'admin l'active depuis l'application, dans les réglages. La déconnexion automatique après 15 min ne la coupe pas, sinon l'organisateur ne serait jamais prévenu. « Se déconnecter » la coupe, et un compte désactivé ne reçoit plus rien. Au toucher, l'application demande la connexion si besoin, puis ouvre « À valider ».
+- **Android seulement en v1** : sur un iPhone ou un ordinateur, l'organisateur n'est pas prévenu et doit ouvrir « À valider ».
+- **Push étudiant** : un téléphone est lié à la **réservation**, pas à la session. Sinon, une session terminée empêcherait le message d'arriver. Un jeton signalé invalide par Firebase est supprimé.
+- **Realtime** : le message ne contient rien, il dit seulement « relis tes fiches ». Repli : relecture toutes les 30 s.
+- **WhatsApp** : sans configuration, les messages ne sont pas mis en file et les options sont masquées. Deux modèles sont à faire approuver par Meta : le code et « réservation validée ».
+- **Le code n'est jamais écrit dans la file.** Après une réservation, le navigateur appelle `send-whatsapp` avec le jeton et le code ; la fonction vérifie le code, puis l'envoie au numéro du réservataire seulement.
+- **Code oublié** (`recover-code`) : réponse toujours identique, que le numéro existe ou non. L'ancien code n'est remplacé qu'une fois le message accepté par WhatsApp.
+
+| Tâche | Où | Fréquence |
+|---|---|---|
+| Notification d'expiration (`system_notify_expired`) | `pg_cron`, SQL seul : met en file un message par réservation expirée, une seule fois | chaque minute |
+| Relance des envois | `pg_cron`, appelle une Edge Function **seulement si** la file n'est pas vide | chaque minute, 3 essais |
+| Purge (compteurs, sessions expirées, vieux messages) | `pg_cron`, SQL seul | chaque nuit |
+| Garder Supabase actif | GitHub Actions, une lecture de `get_public_settings` | une fois par jour |
+
+Si `pg_cron` s'arrête, les places se libèrent quand même : seul le message d'expiration serait en retard.
+
+La tâche quotidienne passe chez **GitHub Actions** car le site Vercel n'a plus de routes serveur. Dans un dépôt **public**, GitHub désactive les tâches planifiées après 60 jours sans activité.
+
+## V1.10 Application Android (Capacitor)
+
+- `webDir: 'dist'`, **pas de `server.url`** : l'application s'ouvre même sans réseau.
+- `appId` : `sn.boromdaroutravel.app`, nom « BD Travel ». L'identifiant ne peut **plus changer** après la première publication.
+- `android:debug` se construit avec le projet de **test**, `android:apk` et `android:aab` avec la **production** (`vite build --mode development` ou `production`).
+- `versionCode` et `versionName` sont lus dans `package.json` et augmentés par un script à chaque publication.
+- **Signature** : `keystore.properties` et le fichier `.jks` sont ignorés par Git et sauvegardés à deux endroits.
+- **Liens externes** : `@capacitor/app-launcher` laisse Android ouvrir Wave, WhatsApp ou le téléphone. Si l'application visée n'est pas installée, Android ouvre le navigateur ; on affiche donc toujours aussi le numéro à copier.
+- **Notifications** : chaque message porte la page à ouvrir (`/admin/a-valider`, `/mes-billets`). L'autorisation est demandée au bon moment, après la première réservation ou depuis les réglages de l'admin, jamais au démarrage.
+- **Hors connexion** : les dernières fiches sont gardées par `storage.ts`, avec « dernière mise à jour à … ». Le billet et son QR restent visibles même si la session a expiré. « Se déconnecter » efface tout.
+- **Liens profonds** : `public/.well-known/assetlinks.json` avec l'empreinte de notre clé **et** celle de Google Play, qui signe de nouveau l'application.
+
+**À installer sur l'ordinateur** (constaté : Node 22.14, JDK 17, SDK Android 34 à 36) :
+
+| Outil | Version | Pour |
+|---|---|---|
+| Node.js | 24 LTS | Capacitor 9 et React Router 8, dès la phase 1 |
+| JDK | 21 | compilation Android, phase 7 |
+| SDK Android | plateforme 37 | compilation Android, phase 7 |
+
+Capacitor 9 demande Android 8 ou plus récent. Les téléphones plus anciens utilisent le site.
+
+**Play Store** : prévoir une page « Confidentialité » (obligatoire) et, pour un compte personnel récent, une phase de test fermé avant la mise en ligne. Conditions exactes à vérifier au moment de publier.
+
+## V1.11 Variables, secrets et hébergement
+
+| Où | Quoi |
+|---|---|
+| Front (`VITE_…`, publics) | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_SITE_URL`, `VITE_WAVE_PAYMENT_URL` |
+| Vault (lu par la base) | sel de limitation de débit, adresse des Edge Functions, secret partagé |
+| Secrets Supabase (Edge Functions) | secret partagé, `FIREBASE_SERVICE_ACCOUNT`, `WA_TOKEN`, `WA_PHONE_ID`, `WA_VERSION`, `WA_CODE_TEMPLATE`, `WA_VALIDATION_TEMPLATE`, `WA_LANGUAGE` |
+| `.env.test` (ordinateur, projet de test) | les variables publiques + clé `service_role` de **test** + `SUPABASE_TEST_PROJECT_REF` |
+
+- **Vercel** : site statique, `vercel.json` réécrit les routes vers `index.html` et redirige les anciens liens. La région `cdg1` n'a plus d'effet, puisqu'aucun code ne s'exécute chez Vercel. **Vercel Pro reste obligatoire** pour un usage commercial.
+- **Supabase** : `eu-west-3`. Le plan gratuit met le projet en pause après 7 jours d'inactivité ; **Pro recommandé** en production.
+- **Play Store** : 25 $ une fois, compte au nom de l'organisateur.
+
+## V1.12 Tests
+
+| Commande | Portée |
+|---|---|
+| `npm test` | règles pures (`domain`) et fonctions SQL dans PGlite, un Postgres embarqué : ni réseau ni Docker |
+| `npm run test:db` | projet Supabase de **test** : réservations simultanées, droits réels, en-tête IP, session |
+| `npm run test:e2e` | Playwright, en phase 7 |
+
+PGlite est conservé : il teste chaque règle SQL en local, sans dépendre de la connexion. Le projet en ligne sert à ce qu'il ne sait pas faire, comme deux connexions en même temps.
+
+**Cas principaux du nouveau parcours**
+
+| # | Situation de départ | Action | Résultat attendu | Où |
+|---|---|---|---|---|
+| 1 | bus de 3, 2 places prises | réserver pour 2 | `BDT_BUS_FULL`, `free_seats = 1`, rien n'est créé | `sql` |
+| 2 | bus de 3, 3 places prises | réserver pour 1 | `BDT_BUS_FULL`, `free_seats = 0` | `sql` |
+| 3 | bus de 2 rempli par une demande en attente | dépasser `expires_at` | 2 places disponibles sans aucune écriture ; une nouvelle réservation réussit | `sql` |
+| 4 | réservation expirée, places restantes | valider | « Acompte validé », places décomptées | `sql` |
+| 5 | réservation expirée, bus rempli entre-temps | valider | `BDT_BUS_FULL`, statut toujours « Expirée » | `sql` |
+| 6 | groupe de 3 expiré, 2 places restantes | valider tout, puis 2 passagers | refus, puis succès pour 2 | `sql` |
+| 7 | expirée, mais l'étudiant a réservé de nouveau | valider l'ancienne | `BDT_DUPLICATE_PASSENGER` | `sql` |
+| 8 | réservation en attente | l'étudiant annule | « Annulée », places libérées, nouvelle réservation possible | `sql` |
+| 9 | réservation validée | l'étudiant annule | refusé, billet intact | `sql` |
+| 10 | réservation annulée ou refusée | valider | `BDT_NOT_VALIDABLE` | `sql` |
+| 11 | **une seule place** | deux réservations simultanées | une seule réussit, l'autre reçoit `BDT_BUS_FULL` | `db` |
+| 12 | expirée, une seule place | valider et réserver en même temps | une seule des deux réussit | `db` |
+| 13 | réservation en attente | deux admins valident en même temps | une validation, une seule notification | `db` |
+| 14 | départ dans 2 h, délai de 4 h | réserver | `expires_at` = heure de départ | `sql` |
+| 15 | délai passé de 4 h à 2 h dans les réglages | réserver | nouvelle réservation à 2 h, anciennes inchangées | `sql` |
+| 16 | réservation expirée | lancer la tâche deux fois | une seule notification d'expiration, statut non modifié | `sql` |
+| 17 | nouvelle réservation | — | un message pour les admins, sans nom ni téléphone | `sql` |
+
+**Autres cas**
+
+| Thème | Cas |
+|---|---|
+| Réservation | 1 à 5 passagers, conditions, accord collectif, honeypot, tarif relu, points de Dakar et de Mbour, même `request_id` envoyé deux fois |
+| Quota et doublons | 5 au plus par départ ; doublon refusé ; expirée, refusée et annulée ne comptent plus |
+| Indices de paiement | facultatifs ; même référence sur deux réservations acceptée, avec avertissement |
+| Capacité | ne descend pas sous les places occupées |
+| Reste à payer | selon l'arrêt, après transfert, total par bus, passager importé déjà soldé |
+| Transfert | places des deux bus, même sens, bus plein refusé, expirée transférée puis validée |
+| Embarquement | une seule fois ; QR inconnu, autre bus, non validé |
+| Session | jeton valide, expiré ; mauvais code **compté** par la limite ; ancien code refusé après régénération |
+| Sécurité | `anon` ne lit aucun nom ni téléphone et n'appelle aucune RPC admin ; un étudiant n'annule pas la réservation d'un autre ; l'agent est bloqué sur les actions de l'owner |
+| Dates | « Vendredi 1er janvier 2027 », fuseau `Africa/Dakar` |
+
+Supprimés : sièges, priorité de paiement, solde, compte à rebours de 5 min, notes, liste d'attente, déclaration de paiement, unicité de la référence.
+
+Les fichiers de test sont écrits **en phase 3, avec les fonctions qu'ils vérifient**. Ceux qui existent aujourd'hui testent l'ancien modèle.
+
+## V1.13 Import des anciennes données
+
+Le script lit l'export comme prévu au §15, avec ces correspondances :
+
+| Ancien | Nouveau |
+|---|---|
+| au moins 1 500 F versés, avec place | `confirmed`, `paid_amount` = **total réellement versé** |
+| paiement signalé, pas encore vérifié | `pending`, avec un délai complet à partir de l'import |
+| versé mais sans place, liste d'attente, non payé | `pending` déjà expiré : visible dans l'onglet « Expirées » |
+| annulé | `cancelled` |
+| siège | `seat_no` |
+| références des versements | `payment_reference` |
+
+Le rapport liste à part les passagers « versé mais sans place » : l'organisateur leur propose un autre bus ou leur rend l'argent.
+
+Les anciens codes et les anciens QR restent valables. Pour la production, le script produit un fichier SQL à coller dans l'éditeur Supabase, puis à supprimer : aucune clé secrète n'est demandée.
+
+## V1.14 Phases
+
+Arrêt à la fin de chaque phase : résumé, points à vérifier, commandes à lancer.
+
+| Phase | Contenu |
+|---|---|
+| 1. Mise en place | commit de sauvegarde et étiquette `avant-vite`, suppression de Next.js, Vite, Tailwind, shadcn, React Router, TanStack Query, Capacitor, dossiers |
+| 2. Base | nouvelles migrations, données de démonstration, base en ligne recréée |
+| 3. RPC | fonctions et tests (les 17 cas de V1.12 d'abord) |
+| 4. Pages publiques | accueil et contact de l'organisateur, voyage, réservation et paiement Wave, Mes billets, information, conditions, guide |
+| 5. Admin | connexion, À valider (en attente et expirées), voyages, passagers, réglages, journal, export |
+| 6. Notifications et billet | Realtime, push admin et étudiant, expiration, WhatsApp, code oublié, billet QR, scan |
+| 7. Livraison | APK signé, Vercel, import, Playwright, README |
+
+## V1.15 Ce qui reste valable de l'ancien plan
+
+| Section | État |
+|---|---|
+| §4.5 itinéraires, §4.6 voyages (sauf sièges et échéances), §12 journal, §15.1 export, §15.3 bascule | **Valable** |
+| §7.1 à 7.3 droits, RLS, Storage | **Valable**, sauf que `passenger_*` est désormais ouvert à `anon` |
+| §8.2 format et hachage du code | **Valable** ; la session par cookie est remplacée par un jeton |
+| §14.1 bis deux projets en ligne, sans Docker | **Valable** |
+| §16 correction des bugs | **Valable** pour l'objectif ; les solutions liées aux sièges, au solde et à Next.js sont sans objet |
+| §1, 2, 3, 5, 6, 9, 10, 11, 13, 17, 18, 19 | **Remplacés** par la v1 définitive |
+
+Dans `DESIGN.md`, le plan des sièges (§1.2, §3.5) et le compte à rebours ne servent plus en v1. Le badge « Complet · liste d'attente » (§3.3) devient « Complet ». L'assistant (§3.4) passe à 4 étapes.
+
+## V1.16 Points à confirmer
+
+| # | Question | Proposition |
+|---|---|---|
+| 1 | Un étudiant a payé, sa réservation a expiré et le bus s'est rempli : que devient son acompte ? | Autre bus ou acompte rendu, au choix de l'étudiant. À écrire dans les conditions. |
+| 2 | Le téléphone de l'organisateur est-il un Android ? | Nécessaire pour recevoir « Nouvelle réservation » en v1. Avec un délai de 4 h, c'est important. |
+| 3 | Durée de connexion de l'admin **dans l'application** ? | 12 h (15 min sur le site) : sinon, il retape son mot de passe à presque chaque notification. Le verrouillage du téléphone protège déjà l'accès. |
+| 4 | Durée de session de l'étudiant dans l'application ? | 30 jours (12 h sur le site), pour la même raison. |
+| 5 | Notes (étoiles) et page « Apprendre à réserver » : supprimées ? | Oui, elles ne figurent plus dans le périmètre. |
+| 6 | Le projet Supabase en ligne « boromdaroutravel » est-il bien le projet de **test**, et le seul à avoir reçu les migrations ? | Oui : il est vidé puis recréé en phase 2. Un second projet sera créé pour la production. |
+| 7 | Identifiant `sn.boromdaroutravel.app` | À confirmer avec l'organisateur, avant la première publication. |
+
+---
+
+# Ancien plan (Next.js, pour mémoire)
 
 > Phase 1 (validée). Ce document fixe l'architecture cible avant toute ligne de code.
 > Il s'appuie sur [AUDIT.md](AUDIT.md) (comportement de l'ancienne version) et [DESIGN.md](DESIGN.md) (identité visuelle).
 > Le SQL ci-dessous est une **esquisse fidèle**. Il sera finalisé dans `supabase/migrations/` en Phase 2 (tables, RLS) et en Phase 3 (fonctions).
+> Les écarts entre ce plan et ce qui a été réalisé sont listés en [§19](#19-écarts-de-réalisation).
 
 ---
 
@@ -26,6 +589,7 @@
 16. [Correction des bugs et failles de l'audit](#16-correction-des-bugs-et-failles-de-laudit)
 17. [Périmètre v1 / v2 et découpage des phases](#17-périmètre-v1--v2-et-découpage-des-phases)
 18. [Décisions prises](#18-décisions-prises)
+19. [Écarts de réalisation](#19-écarts-de-réalisation)
 
 ---
 
@@ -107,7 +671,7 @@
 | QR (génération) | `qrcode` (SVG côté serveur) | Léger, rien côté client |
 | QR (lecture) | `@zxing/browser` chargé à la demande | Lecture par caméra en direct |
 | Excel | `exceljs` (route serveur) | Rien à charger côté client |
-| Session passager | cookie signé (`jose`, HS256) | Pas de compte passager |
+| Session passager | cookie signé HMAC-SHA256 (`node:crypto`, voir §19) | Pas de compte passager |
 | Tests | Vitest, Playwright | Demandé |
 | Qualité | ESLint (config Next), Prettier, `tsc --noEmit` | Demandé |
 
@@ -775,7 +1339,7 @@ Bucket `public-assets` (lecture publique) pour la photo du responsable et les im
   | Action | Limite |
   |---|---|
   | Réservation | 5 / 10 min par IP · 10 / heure par numéro du réservataire |
-  | Connexion « Mes billets » | 10 / 15 min par IP · **5 échecs / 15 min par numéro** |
+  | Connexion « Mes billets » | 10 / 15 min par IP · **6 tentatives / 15 min par numéro** (voir §19) |
   | Déclaration, choix de siège | 20 / 10 min par réservation |
   | Code oublié | 1 / 5 min et 3 / jour par numéro |
   | Note | 5 / heure par IP |
@@ -806,7 +1370,7 @@ Bucket `public-assets` (lecture publique) pour la photo du responsable et les im
 - **Format du code** : `XXXX-XXXX`, alphabet Crockford base 32 (sans I, L, O, U), soit 40 bits aléatoires. Plus facile à recopier ou à dicter au téléphone qu'un UUID. La saisie est normalisée : majuscules, tirets et espaces ignorés, O→0, I/L→1.
 - **Stockage** : `crypt(code_normalisé, gen_salt('bf', 8))` (pgcrypto, bcrypt). La vérification se fait parmi les réservations du numéro (peu nombreuses).
 - **Anciens codes (UUID)** : hachés à l'import avec la même normalisation. Les passagers existants gardent leur code.
-- **Session** : après connexion réussie, cookie httpOnly `bdt_passenger` signé (HS256, `PASSENGER_SESSION_SECRET`), contenant les `booking_id`, valable 12 h. Les actualisations ne renvoient plus le code. Après une réservation, le cookie est posé directement : le passager arrive sur « Mes billets » sans rien ressaisir.
+- **Session** : après connexion réussie, cookie httpOnly `bdt_passenger` signé (HMAC-SHA256, `PASSENGER_SESSION_SECRET`), contenant les `booking_id`, valable 12 h. Les actualisations ne renvoient plus le code. Après une réservation, le cookie est posé directement : le passager arrive sur « Mes billets » sans rien ressaisir.
 - **Code oublié** : nouveau code généré et envoyé par WhatsApp au numéro du réservataire seulement. La réponse est toujours neutre (« Si une réservation existe… »).
 - **Côté admin** : le code n'est **jamais affiché**. Le bouton « Générer un nouveau code » l'affiche une seule fois, pour le communiquer au réservataire après vérification de son identité. Cela corrige S2.
 
@@ -1271,3 +1835,18 @@ Ce qui est reporté en v2 ne demande **aucun changement de schéma** : les colon
 7. **Tâches planifiées** : `pg_cron` n'appelle le site que s'il y a des messages à envoyer ; maintenance en SQL pur ; maintien en activité par la tâche quotidienne Vercel.
 8. **Hébergement** : Vercel Pro obligatoire pour un usage commercial ; Supabase Pro recommandé en production (§13 bis).
 9. **Périmètre** : v1 / v2 selon §17.1.
+
+---
+
+## 19. Écarts de réalisation
+
+| Prévu | Réalisé | Raison |
+|---|---|---|
+| Session passager signée avec `jose` | HMAC-SHA256 avec `node:crypto` (`lib/security/token.ts`, testé) | Aucune dépendance de plus ; le jeton ne contient que des identifiants de réservation et une date d'expiration. |
+| Connexion « Mes billets » : 5 **échecs** / 15 min par numéro | 6 **tentatives** / 15 min par numéro (réussies comprises) | `private.hit_rate_limit` compte chaque appel et ne sait pas « regarder sans compter ». Un passager honnête se connecte une ou deux fois : la limite reste confortable. |
+| Temps réel Supabase (canaux `trip:` et `booking:`) | Actualisation douce : 15 s sur l'écran de confirmation pendant le délai de paiement, 30 s sur « Mes billets » | Aucun déclencheur Realtime n'a encore été écrit. Il pourra être ajouté par une nouvelle migration sans toucher aux pages. |
+| Après réservation : redirection vers `/mes-billets?nouveau=1` | L'étape 5 de l'assistant affiche le code, le compte à rebours et les places en direct ; le cookie passager est déjà posé | Le code n'est montré qu'une fois : il doit rester à l'écran tant que le passager ne l'a pas copié ou téléchargé. |
+| « Code oublié » : nouveau code envoyé par WhatsApp | Phase 4 : message honnête « appelez le responsable » ; rotation et envoi en Phase 6 | Générer un code sans pouvoir l'envoyer bloquerait le passager. |
+| Reçu PDF du code | Reçu texte (`.txt`) téléchargeable ; billet imprimable avec QR en Phase 6 | Rien à charger côté client en Phase 4. |
+| `Permissions-Policy` : caméra autorisée sur la page de contrôle | `camera=()` partout pour l'instant | La page de contrôle des billets arrive en Phase 6. |
+| Anciennes adresses (`/reservation?v=…`, `?tab=…`) | Redirections permanentes dans `next.config.ts` | Next conserve le paramètre d'origine dans l'adresse d'arrivée : sans effet sur les pages. |
