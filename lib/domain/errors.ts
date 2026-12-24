@@ -71,6 +71,7 @@ export interface ErrorDetails {
   stop?: string;
   expected?: number[];
   seat_no?: number;
+  free_seats?: number;
 }
 
 export function errorMessage(code: string, details?: ErrorDetails | null): string {

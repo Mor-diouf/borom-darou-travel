@@ -47,20 +47,37 @@ npm run dev                 # http://localhost:3000
 | `npm run secrets`                                       | Génère les secrets de l'application                                |
 | `npm run check:env`                                     | Vérifie un fichier `.env` sans afficher les valeurs                |
 | `npm run db:push`                                       | Applique les nouvelles migrations au projet Supabase lié           |
+| `npm run demo:creer`                                    | Crée deux départs fictifs « DÉMO-Bus » sur le projet **de test**   |
+| `npm run demo:supprimer`                                | Supprime les départs « DÉMO- » et leurs réservations de test       |
 
 ## Organisation
 
 ```
-app/                 pages (App Router)
-components/          composants d'interface (shadcn/ui dans components/ui)
-lib/domain/          règles métier pures et testées (Phase 3)
-lib/server/          code serveur uniquement (clé secrète Supabase, WhatsApp…)
+app/(public)/        portail public : accueil, voyages, réserver, mes billets,
+                     informations, guide, entraînement (Phase 4)
+components/          composants d'interface (ui, brand, booking, tickets, seats…)
+lib/domain/          règles métier pures et testées (Phase 3, compléments Phase 4)
+lib/content/         textes du portail : conditions, guide, voyage d'entraînement
+lib/security/        jeton de session passager et hachage salé (purs, testés)
+lib/server/          code serveur uniquement : clients Supabase, lectures,
+                     Server Actions, session passager, limitation de débit
 lib/env/             validation des variables d'environnement
 supabase/migrations/ schéma SQL versionné, écrit à la main
 scripts/             outils (secrets, vérification, import de l'ancien site)
-tests/               tests de base (db) et de bout en bout (e2e)
+tests/               tests unitaires, SQL (PGlite), base (db) et de bout en bout (e2e)
 legacy/              ancienne version, NE PAS MODIFIER
 ```
+
+## Essayer le portail public en local
+
+```bash
+npm run demo:creer          # deux départs fictifs sur le projet de TEST uniquement
+npm run dev                 # puis ouvrir http://localhost:3000
+npm run test:e2e -- --project=bureau   # parcours complet (navigateur : npx playwright install chromium)
+npm run demo:supprimer      # nettoyage
+```
+
+Le script refuse de s'exécuter si `.env.local` ne pointe pas vers le projet de test déclaré dans `.env.test` (`SUPABASE_TEST_PROJECT_REF`).
 
 ## Base de données : règles de travail
 

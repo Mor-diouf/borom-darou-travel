@@ -7,7 +7,11 @@ export type Origin = "Ziguinchor" | "Dakar";
 export const ORIGINS: readonly Origin[] = ["Ziguinchor", "Dakar"];
 
 export type PaymentMethod = "wave" | "orange_money" | "mixx";
-export const PAYMENT_METHODS: readonly PaymentMethod[] = ["wave", "orange_money", "mixx"];
+export const PAYMENT_METHODS = [
+  "wave",
+  "orange_money",
+  "mixx",
+] as const satisfies readonly PaymentMethod[];
 
 export type PaymentPlan = "full" | "deposit";
 

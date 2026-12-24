@@ -12,6 +12,25 @@ export function isValidPhone(phone: string): boolean {
   return /^\d{9}$/.test(phone);
 }
 
+/** « 783097813 » → « 78 309 78 13 » (lecture et dictée faciles). */
+export function formatPhone(phone: string): string {
+  const p = normalizePhone(phone);
+  return isValidPhone(p)
+    ? `${p.slice(0, 2)} ${p.slice(2, 5)} ${p.slice(5, 7)} ${p.slice(7)}`
+    : phone;
+}
+
+/** Lien d'appel international (+221). */
+export function telUrl(phone: string): string {
+  return `tel:+221${normalizePhone(phone)}`;
+}
+
+/** Lien WhatsApp vers un numéro sénégalais, message prérempli facultatif. */
+export function whatsappUrl(phone: string, text?: string): string {
+  const base = `https://wa.me/221${normalizePhone(phone)}`;
+  return text ? `${base}?text=${encodeURIComponent(text)}` : base;
+}
+
 /** Nom normalisé : minuscules, espaces réduits, accents CONSERVÉS. */
 export function normalizeName(nom: string): string {
   return nom.trim().toLowerCase().replace(/\s+/g, " ");
