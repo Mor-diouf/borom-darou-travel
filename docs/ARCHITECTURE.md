@@ -178,12 +178,14 @@ Les 15 anciennes migrations décrivaient surtout ce que l'on supprimait. Elles o
 0008_donnees            réglages par défaut, itinéraires
 0009_lecture_publique   places disponibles, get_public_*
 --- phase 3 ---
-0010_fn_internes        rôles, codes, statuts, débit
+0010_fn_internes        rôles, codes, statuts, verrous, sessions, débit, sel dans Vault
 0011_fn_passager        passenger_*
 0012_fn_admin           admin_* + vue admin_passengers
-0013_fn_systeme         file d'envoi, expirations, purge, import
+0013_fn_systeme         expirations, file d'envoi, purge
 --- phase 6 ---
-0014_realtime_cron      signal booking:<id>, pg_cron, pg_net
+0014_realtime_cron      signal booking:<id>, pg_cron, pg_net, code par WhatsApp
+--- phase 7 ---
+0015_import             reprise des anciennes données
 ```
 
 Le vrai nom d'un fichier commence par une date (`20261224100003_voyages.sql`) : Supabase les applique dans cet ordre.
@@ -247,10 +249,12 @@ capacity - count(*) filter (where state = 'confirmed'
 Aucune des trois ne renvoie le lien de paiement.
 
 ### Passager (`anon`, jeton de session en paramètre)
+Toutes répondent `{ ok: true, … }` ou `{ ok: false, code, details }`. Côté site, `passengerRpc()` transforme un refus en message français.
+
 | Fonction | Rôle |
 |---|---|
-| `passenger_reserve(payload)` | tous les contrôles, puis création et **blocage des places**. Renvoie **une seule fois** le code et un jeton, avec le **lien de paiement de la caravane**. |
-| `passenger_login(phone, code)` | renvoie un jeton de session |
+| `passenger_reserve(payload, session?, app?)` | tous les contrôles, puis création et **blocage des places**. Renvoie **une seule fois** le code et un jeton, avec le **lien de paiement de la caravane**. |
+| `passenger_login(phone, code, session?, app?)` | renvoie un jeton de session. Déjà connecté : les réservations s'ajoutent à la session en cours. `app` : 30 jours au lieu de 12 h. |
 | `passenger_get_bookings(token)` | fiches, statuts, heure d'expiration, montants, lien de paiement (tant que la réservation est en attente), billets. Lecture seule. |
 | `passenger_update_payment_info(token, booking_id, method, payer_phone, reference)` | indices facultatifs pour l'organisateur ; possible tant que la réservation est en attente ou expirée |
 | `passenger_cancel(token, booking_id)` | « Annuler ma demande » : toute la réservation, tant qu'elle n'est pas validée. Libère les places. |
@@ -263,8 +267,8 @@ Aucune des trois ne renvoie le lien de paiement.
 | `admin_create_trip`, `admin_update_trip`, `admin_set_trip_published`, `admin_save_stops`, `admin_save_boarding_points`, `admin_delete_trip`, `admin_restore_trip` | owner | voyages, **lien de paiement**, tarifs, points, corbeille. Publier sans lien : `BDT_PAYMENT_LINK_REQUIRED`. |
 | `admin_validate(booking_id, passenger_ids?)` | agent | voir ci-dessous |
 | `admin_refuse(booking_ids[], reason)` | agent | en attente ou expirée ; plusieurs à la fois, pour les cas d'abus |
-| `admin_move_passenger(passenger_id, to_trip_id)` | agent | même sens, place libre obligatoire. L'acompte suit, le tarif et le reste à payer sont recalculés. |
-| `admin_update_passenger(passenger_id, payload)` | agent | corriger un nom, un téléphone, un arrêt, un point, ou remplir `seat_no` |
+| `admin_move_passenger(passenger_id, to_trip_id)` | agent | même sens, place libre obligatoire, pas de doublon ; le quota de 5 ne bloque pas l'organisateur. L'acompte suit, le tarif et le reste à payer sont recalculés. |
+| `admin_update_passenger(passenger_id, payload)` | agent | corriger un nom, un téléphone, un arrêt (le tarif suit), un point, ou remplir `seat_no` (passager validé). Si c'est le réservataire, son numéro de connexion change aussi. |
 | `admin_rotate_booking_code(booking_id)` | agent | nouveau code affiché une fois ; ferme les sessions ouvertes |
 | `admin_check_ticket(token, trip_id)` | agent | lecture seule : valide, déjà embarqué, autre bus, non validé, annulé, inconnu |
 | `admin_board_passenger(passenger_id)` | agent | « Embarqué », une seule fois. Le montant n'est jamais bloquant. |
@@ -296,7 +300,19 @@ Les listes (« À valider », passagers, export) lisent une seule vue, `admin_pa
 Par défaut, « Valider » porte sur toute la réservation. `passenger_ids` permet d'en valider une partie (menu « … »), par exemple si l'argent reçu ne couvre que 2 passagers sur 3, ou s'il ne reste que 2 places pour un groupe expiré.
 
 ### Système (`service_role`, Edge Functions et `pg_cron` seulement)
-`system_notify_expired`, `system_claim_messages`, `system_finish_message`, `system_has_due_messages`, `system_rotate_code`, `system_verify_code`, `system_purge`, `system_import_legacy`.
+| Fonction | Rôle |
+|---|---|
+| `system_notify_expired()` | prévient une fois les étudiants dont la réservation a expiré ; ne change aucun statut |
+| `system_has_due_messages()` | y a-t-il un message à envoyer ? |
+| `system_claim_messages(channel, limit)` | prend des messages pour les envoyer, avec leurs destinataires |
+| `system_finish_message(id, ok, …)` | note le résultat : envoyé, à réessayer (3 essais), échoué |
+| `system_purge()` | ménage de la nuit |
+
+Les fonctions du code par WhatsApp (envoi, « code oublié ») sont écrites en phase 6 avec les Edge Functions qui les appellent, et l'import en phase 7.
+
+### Deux règles pour toute fonction qui écrit
+1. **Toujours verrouiller dans le même ordre** : la réservation, puis les bus du départ dans l'ordre de leurs identifiants (`private.lock_booking`). Deux actions simultanées passent l'une après l'autre, sans jamais se bloquer mutuellement.
+2. **Lire l'heure après le verrou** (`clock_timestamp()`), voir V1.5.
 
 ## V1.7 Sécurité sans serveur
 
@@ -325,7 +341,7 @@ end;
 | Code oublié | 10 / heure | 1 / 5 min et 3 / jour par numéro |
 
 - Les limites par IP sont plus larges que dans l'ancien plan (5 réservations / 10 min) : le Wi-Fi du campus et les opérateurs mobiles donnent la **même IP** à beaucoup d'étudiants.
-- L'IP est lue dans `cf-connecting-ip`, à défaut dans la **dernière** valeur de `x-forwarded-for`. La première valeur peut être falsifiée par l'appelant. Le comportement exact est à vérifier sur le projet en phase 3.
+- L'IP est lue dans `cf-connecting-ip`, à défaut dans la **dernière** valeur de `x-forwarded-for`. La première valeur peut être falsifiée par l'appelant. Vérifié en ligne en phase 3 : Cloudflare refuse (403) une requête qui fournit elle-même `cf-connecting-ip`, et les autres en-têtes truqués ne changent pas l'adresse comptée.
 
 **Risque accepté : les fausses réservations.** Une demande bloque des places pendant 4 h sans aucun paiement. Quelqu'un de malveillant peut donc remplir un bus de 60 places avec 12 demandes de 5 passagers sous de faux numéros, et aucune limite par IP ne l'empêche sans bloquer aussi le campus. Réponses prévues :
 1. l'organisateur reçoit une notification à chaque réservation et voit l'abus tout de suite ;
@@ -524,7 +540,24 @@ PGlite est conservé : il teste chaque règle SQL en local, sans dépendre de la
 
 Supprimés : sièges, priorité de paiement, solde, compte à rebours de 5 min, notes, liste d'attente, déclaration de paiement, unicité de la référence.
 
-Les fichiers de test sont écrits **avec les fonctions qu'ils vérifient**. Depuis la phase 2 : `tests/sql/schema`, `securite` et `lecture-publique`, et `tests/db/connexion` en ligne. Les cas numérotés ci-dessus arrivent en phase 3.
+**Où trouver chaque cas** (`tests/`)
+
+| Fichier | Contenu |
+|---|---|
+| `sql/reserver` | places, heure limite, contrôles, quota, doublons, limites d'essais, message à l'organisateur (cas 1, 2, 3, 14, 15, 17) |
+| `sql/mes-billets` | connexion, session, indices de paiement, annulation (8, 9) |
+| `sql/valider` | valider, refuser, annuler, rembourser, retirer une validation (4, 5, 6, 7, 10) |
+| `sql/passagers` | transfert, correction, scan, embarquement, reste à encaisser |
+| `sql/voyages` | création, publication, arrêts, points, corbeille, réglages |
+| `sql/systeme` | expiration signalée (16), file des messages, purge |
+| `sql/parite` | mêmes règles en SQL et en TypeScript |
+| `sql/securite`, `sql/schema`, `sql/lecture-publique` | droits, contraintes, lectures publiques |
+| `db/concurrence` | cas 11, 12, 13 et parcours complet, en ligne |
+| `db/connexion` | droits à travers la vraie API, en ligne |
+
+Vérifié à la main en phase 3, avec quatre connexions directes à la base au même instant pour une seule place : un seul inscrit avec le verrou des voyages, trois si on le retire. Les tests en ligne partent d'une seule adresse IP et ne peuvent pas reproduire tout à fait ce cas (voir l'en-tête de `db/concurrence`).
+
+`tests/payload.ts` construit les demandes avec **le vrai schéma du formulaire** : si le site et la base ne sont plus d'accord, les tests échouent.
 
 ## V1.13 Import des anciennes données
 

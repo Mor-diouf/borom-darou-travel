@@ -88,6 +88,18 @@ Avec un compte connecté par `login`, la CLI utilise un rôle temporaire : le mo
 *Authentication → URL Configuration* :
 - **Site URL** : `http://localhost:3000` pour le projet de test.
 
+## Étape 6 bis — Créer les comptes de l'équipe
+
+Rien à faire avant la **phase 5** (administration). Ensuite, pour chaque membre :
+
+1. *Authentication → Users → Add user → Create new user* : adresse e-mail, mot de passe d'au moins 10 caractères, **Auto Confirm User** coché.
+2. *SQL Editor → New query* : coller [supabase/scripts/create-admin.sql](../supabase/scripts/create-admin.sql), remplacer l'adresse, le nom et le rôle, puis **Run**.
+
+| Rôle | Peut faire |
+|---|---|
+| `owner` | tout |
+| `agent` | valider, refuser, transférer, corriger une fiche, donner un nouveau code, scanner. Ni annulation, ni remboursement, ni voyages, ni réglages. |
+
 ## Étape 7 — Créer le projet de PRODUCTION
 
 Refaire les **étapes 2, 5 et 6** avec :

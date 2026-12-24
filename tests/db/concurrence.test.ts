@@ -6,6 +6,10 @@
  * La limite anti-robot est de 30 réservations par 10 minutes et par connexion
  * internet : ce fichier en fait une quinzaine. Relancé plus de deux fois de suite,
  * il échoue avec BDT_RATE_LIMITED ; attendre 10 minutes.
+ *
+ * À savoir : ces demandes partent toutes du même ordinateur, et le compteur
+ * anti-robot, commun à une adresse IP, les fait déjà passer l'une après l'autre.
+ * C'est donc le cas 12 qui échoue si l'on retire le verrou des voyages, pas le 11.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";

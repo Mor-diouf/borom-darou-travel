@@ -4,7 +4,7 @@ Réservation de places pour les **caravanes étudiantes** entre l'Université As
 
 **React 19 · Vite · TypeScript · Tailwind CSS · Supabase · Capacitor.** Il n'y a pas de serveur à nous : le site appelle directement les fonctions SQL de Supabase, qui font tous les contrôles.
 
-> **Avancement : phases 1 et 2 sur 7 terminées** (mise en place, base de données). Suite dans [ARCHITECTURE, V1.14](docs/ARCHITECTURE.md#v114-phases).
+> **Avancement : phases 1 à 3 sur 7 terminées** (mise en place, base de données, fonctions). Suite dans [ARCHITECTURE, V1.14](docs/ARCHITECTURE.md#v114-phases).
 
 | Document                                     | Contenu                                                       |
 | -------------------------------------------- | ------------------------------------------------------------- |
