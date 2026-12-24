@@ -1,9 +1,46 @@
 /**
  * Formes des données de l'administration
- * (supabase/migrations/20261224100012_fn_admin.sql).
+ * (supabase/migrations/20261224100012_fn_admin.sql et …100014_admin_listes.sql).
  */
 import type { StatusCode } from "./status";
-import type { Origin, PaymentMethod } from "./types";
+import type { AdminRole, Origin, PaymentMethod } from "./types";
+
+/** Le compte connecté (table admins). */
+export interface AdminProfile {
+  user_id: string;
+  display_name: string;
+  role: AdminRole;
+  is_active: boolean;
+}
+
+/** Vue admin_trips : un voyage, avec ses places et ses montants. */
+export interface AdminTrip {
+  id: string;
+  bus_label: string;
+  bus_number: number | null;
+  origin: Origin;
+  departure_at: string;
+  boarding_time: string;
+  registration_closes_at: string;
+  capacity: number;
+  payment_url: string | null;
+  is_published: boolean;
+  /** Rempli : dans la corbeille. */
+  deleted_at: string | null;
+  /** À renvoyer en modifiant, pour ne pas écraser le travail d'un autre admin. */
+  version: number;
+  created_at: string;
+  pending: number;
+  /** Validés, embarqués compris. */
+  confirmed: number;
+  boarded: number;
+  expired: number;
+  free_seats: number;
+  /** Acomptes reçus, moins les remboursements. */
+  received: number;
+  /** Reste à encaisser le jour du départ. */
+  to_collect: number;
+}
 
 /** Vue admin_passengers : une ligne par passager, statut et reste à payer calculés. */
 export interface AdminPassenger {
@@ -42,6 +79,24 @@ export interface AdminPassenger {
   payment_reference: string | null;
   /** La référence figure aussi sur une autre réservation : simple avertissement. */
   reference_reused: boolean;
+}
+
+/** Vue admin_journal : une action, et toutes les lignes qu'elle a modifiées. */
+export interface JournalEntry {
+  txid: number;
+  at: string;
+  action: string;
+  actor_kind: "admin" | "passenger" | "system";
+  /** Nom du membre de l'équipe ; vide pour un étudiant ou une tâche automatique. */
+  actor: string | null;
+  changes: {
+    table: string;
+    op: "INSERT" | "UPDATE" | "DELETE";
+    name: string | null;
+    bus: string | null;
+    /** Champ modifié → [avant, après]. */
+    fields: Record<string, [unknown, unknown]>;
+  }[];
 }
 
 /** admin_check_ticket() : lecture d'un QR à l'embarquement. */
