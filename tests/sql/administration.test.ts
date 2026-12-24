@@ -188,6 +188,16 @@ describe("journal", () => {
     });
   });
 
+  it("nomme le passager d'un remboursement", async () => {
+    const { passenger } = await db.passenger(await db.trip(), {
+      name: "Fatou Sow",
+      phone: tel(),
+      state: "confirmed",
+    });
+    await db.rpc(owner, "admin_record_refund", { p_passenger_id: passenger, p_amount: 500 });
+    expect((await lire(owner))[0]!.changes[0]!.name).toBe("Fatou Sow");
+  });
+
   it("réservé à l'owner", async () => {
     expect(await lire(owner)).not.toEqual([]);
     expect(await lire(agent)).toEqual([]);

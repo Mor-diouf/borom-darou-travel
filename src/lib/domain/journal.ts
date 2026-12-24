@@ -35,7 +35,9 @@ export function journalSubject(e: JournalEntry): string {
   // Les passagers d'abord : le nom des arrêts d'un nouveau voyage n'apprend rien.
   const gens = uniques(
     e.changes
-      .filter((c) => ["passengers", "bookings", "admins"].includes(c.table))
+      .filter((c) =>
+        ["passengers", "bookings", "admins", "refunds", "passenger_moves"].includes(c.table),
+      )
       .map((c) => c.name),
   );
   const bus = uniques(e.changes.map((c) => c.bus));

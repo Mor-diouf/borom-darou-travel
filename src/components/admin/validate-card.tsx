@@ -78,7 +78,7 @@ export function ValidateCard({ booking, now }: { booking: ToValidate; now: Date 
         </span>
       </div>
 
-      <dl className="grid grid-cols-2 gap-3 rounded-xl bg-sky-50 p-3.5">
+      <dl className="grid grid-cols-[1fr_auto] gap-3 rounded-xl bg-sky-50 p-3.5">
         <div>
           <dt className="text-sm text-muted-foreground">À recevoir</dt>
           <dd className="text-xl font-extrabold whitespace-nowrap">

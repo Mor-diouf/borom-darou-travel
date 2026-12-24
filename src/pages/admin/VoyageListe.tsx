@@ -101,7 +101,8 @@ function Feuilles({ trip, freres }: { trip: AdminTrip; freres: AdminTrip[] }) {
                     {t.bus_label} · {t.origin} → {terminusOf(t.origin)}
                   </h2>
                   <p className="text-muted-foreground">
-                    {formatLongDateTime(t.departure_at)} · {lignes.length} passager(s) validé(s)
+                    {formatLongDateTime(t.departure_at)} · {lignes.length}{" "}
+                    {lignes.length > 1 ? "passagers validés" : "passager validé"}
                   </p>
                 </div>
                 <div className="-mx-5 overflow-x-auto px-5 print:mx-0 print:overflow-visible print:px-0">

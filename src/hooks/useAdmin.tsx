@@ -79,6 +79,8 @@ export function useInactivite(actif: boolean, deconnecter: () => void): boolean 
       if (depuis >= INACTIVITE_MS) deconnecter();
       setBientot(depuis >= INACTIVITE_MS - AVERTISSEMENT_MS && depuis < INACTIVITE_MS);
     };
+    // Retour sur la page après une longue pause : vérifié tout de suite.
+    const retour = () => document.visibilityState === "visible" && verifier();
     let dernier = 0;
     const geste = () => {
       if (Date.now() - dernier < 5000) return; // inutile d'écrire à chaque mouvement
@@ -90,11 +92,11 @@ export function useInactivite(actif: boolean, deconnecter: () => void): boolean 
     const id = setInterval(verifier, 10_000);
     const gestes = ["pointerdown", "keydown", "scroll"] as const;
     gestes.forEach((g) => window.addEventListener(g, geste, { passive: true }));
-    document.addEventListener("visibilitychange", verifier);
+    document.addEventListener("visibilitychange", retour);
     return () => {
       clearInterval(id);
       gestes.forEach((g) => window.removeEventListener(g, geste));
-      document.removeEventListener("visibilitychange", verifier);
+      document.removeEventListener("visibilitychange", retour);
     };
   }, [actif, deconnecter]);
   return bientot;

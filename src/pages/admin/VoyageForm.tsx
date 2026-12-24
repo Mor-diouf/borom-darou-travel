@@ -172,7 +172,13 @@ function Formulaire({
   const [version] = useState(trip?.version ?? 0);
   const [d, setD] = useState(initial);
   const [erreurs, setErreurs] = useState<DraftErrors>({});
-  const champ = (o: Partial<TripDraft>) => setD((x) => ({ ...x, ...o }));
+  const champ = (o: Partial<TripDraft>) => {
+    setD((x) => ({ ...x, ...o }));
+    // Un champ corrigé n'est plus signalé
+    setErreurs((e) =>
+      Object.fromEntries(Object.entries(e).filter(([cle]) => !Object.hasOwn(o, cle))),
+    );
+  };
 
   const enregistrer = useAdminAction(
     async (publier: boolean) => {

@@ -10,7 +10,6 @@ const afficher = (texte: string | null) => {
   abonnes.forEach((prevenir) => prevenir());
 };
 
- 
 export function toast(texte: string) {
   clearTimeout(minuterie);
   afficher(texte);

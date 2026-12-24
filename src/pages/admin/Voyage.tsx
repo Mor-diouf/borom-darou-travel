@@ -184,7 +184,7 @@ function Actions({
           </p>
           {trip.confirmed + trip.pending > 0 && (
             <Notice tone="warning">
-              {trip.confirmed + trip.pending} passager(s) sont inscrits : prévenez-les.
+              Passagers inscrits : {trip.confirmed + trip.pending}. Prévenez-les.
             </Notice>
           )}
           <ActionError error={jeter.error} />

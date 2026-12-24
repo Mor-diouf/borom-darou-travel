@@ -93,11 +93,17 @@ export async function creerVoyage(service: SupabaseClient, v: VoyageTest): Promi
 /** Supprime ces voyages et toutes leurs réservations. */
 export async function supprimerVoyages(service: SupabaseClient, ids: string[]): Promise<void> {
   if (ids.length === 0) return;
-  const passagers = await ok(service.from("passengers").select("id").in("trip_id", ids));
-  const pids = passagers.map((p) => p.id as string);
+  // Un passager transféré peut être dans un autre voyage que sa réservation.
+  const reservations = await ok(service.from("bookings").select("id").in("trip_id", ids));
+  const bids = reservations.map((b) => b.id as string);
+  const [ici, ailleurs] = await Promise.all([
+    ok(service.from("passengers").select("id").in("trip_id", ids)),
+    ok(service.from("passengers").select("id").in("booking_id", bids)),
+  ]);
+  const pids = [...new Set([...ici, ...ailleurs].map((p) => p.id as string))];
   await ok(service.from("refunds").delete().in("passenger_id", pids).select("id"));
   await ok(service.from("passenger_moves").delete().in("passenger_id", pids).select("id"));
-  await ok(service.from("passengers").delete().in("trip_id", ids).select("id"));
+  await ok(service.from("passengers").delete().in("id", pids).select("id"));
   await ok(service.from("bookings").delete().in("trip_id", ids).select("id"));
   // Les arrêts et les points partent avec le voyage.
   await ok(service.from("trips").delete().in("id", ids).select("id"));

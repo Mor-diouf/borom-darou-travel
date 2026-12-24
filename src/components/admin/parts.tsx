@@ -14,7 +14,12 @@ import { cn } from "@/lib/utils";
 /** Titre de la page (déjà dans l'en-tête sur un téléphone) et action principale. */
 export function PageHead({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+    <div
+      className={cn(
+        "flex flex-col gap-3 md:flex-row md:items-center md:justify-between",
+        !children && "max-md:mb-0", // rien de visible sur un téléphone : pas d'espace vide
+      )}
+    >
       <h1 className="text-3xl font-extrabold tracking-tight max-md:sr-only">{title}</h1>
       {children}
     </div>
