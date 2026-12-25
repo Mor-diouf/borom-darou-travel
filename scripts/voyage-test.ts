@@ -9,8 +9,6 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import type { AdminRole, Direction } from "../src/lib/domain/types";
 
-/** Lien fictif : example.com est un domaine réservé aux exemples, on n'y paie rien. */
-
 export interface VoyageTest {
   bus: string;
   /** Ligne Dakar – Mbour de cette université. Celle de Kolda n'a pas de tarif au départ. */
