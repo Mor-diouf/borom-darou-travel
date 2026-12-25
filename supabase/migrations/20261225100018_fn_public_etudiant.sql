@@ -159,6 +159,19 @@ as $$
   where r.id = p_trip.route_id;
 $$;
 
+-- Le lien Wave n'est donné qu'avec une réservation : personne ne paie sans place.
+create or replace function public.get_public_settings()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select to_jsonb(s) - 'id' - 'updated_at' - 'updated_by' - 'wave_link'
+  from public.public_settings s
+  where s.id = 1;
+$$;
+
 -- Universités et leurs lignes, avec le nombre de départs ouverts.
 create function public.get_public_universities()
 returns jsonb
@@ -235,7 +248,7 @@ declare
   v_phone text := p_payload ->> 'booker_phone';
   v_name text := private.clean_name(p_payload ->> 'booker_name');
   v_request uuid := (p_payload ->> 'request_id')::uuid;
-  v_auto boolean;
+  v_settings public.public_settings;
   v_new boolean := false;
   v_trip public.trips;
   v_departure uuid[];
@@ -246,6 +259,7 @@ declare
   v_fare int;
   v_free int;
   v_total int;
+  v_deposit int;
 begin
   perform private.begin_action('Nouvelle réservation', 'passenger');
 
@@ -290,7 +304,7 @@ begin
   v_now := clock_timestamp();
   select * into v_trip from public.trips where id = (p_payload ->> 'trip_id')::uuid;
   if v_trip.id is null then perform private.fail('BDT_NOT_FOUND'); end if;
-  select s.wave_auto into v_auto from public.public_settings s where s.id = 1;
+  select * into v_settings from public.public_settings where id = 1;
 
   -- 3. Demande déjà reçue (la réponse s'était perdue) : on rend la même
   --    réservation avec un code neuf, sans bloquer d'autres places.
@@ -336,21 +350,23 @@ begin
       end if;
 
       insert into public.passengers (booking_id, trip_id, full_name, phone, stop_id, boarding_point_id,
-        dropoff_point_id, price, expires_at, created_at)
+        dropoff_point_id, price, deposit_amount, expires_at, created_at)
       values (v_booking.id, v_trip.id, private.clean_name(v_person ->> 'full_name'), v_person ->> 'phone',
         (v_person ->> 'stop_id')::uuid, (v_person ->> 'boarding_point_id')::uuid,
-        (v_person ->> 'dropoff_point_id')::uuid, v_fare,
+        (v_person ->> 'dropoff_point_id')::uuid, v_fare, v_settings.deposit_amount,
         private.hold_until(v_now, v_trip.departure_at),
         clock_timestamp());   -- garde l'ordre de saisie
     end loop;
   end if;
 
-  select coalesce(sum(p.price), 0) into v_total from public.passengers p
+  select coalesce(sum(p.price), 0), coalesce(sum(private.amount_due(p.price, p.deposit_amount, true)), 0)
+  into v_total, v_deposit
+  from public.passengers p
   where p.booking_id = v_booking.id and p.state = 'pending';
 
   -- « Nouvelle réservation · 2 passagers · 17 000 F · Bus 1… » : ni nom, ni téléphone.
   -- Seulement en mode manuel, où il faut valider ; sinon, le message part au paiement.
-  if v_new and not v_auto then
+  if v_new and not v_settings.wave_auto then
     perform private.queue_message(v_booking.id, 'new_booking',
       'Nouvelle réservation · ' || v_count || case when v_count > 1 then ' passagers · ' else ' passager · ' end
       || private.money_label(v_total) || ' · ' || private.trip_label(v_trip));
@@ -363,7 +379,8 @@ begin
     'session', private.open_session(array[v_booking.id], p_session, p_app),
     'expires_at', (select min(p.expires_at) from public.passengers p where p.booking_id = v_booking.id),
     'total', v_total,
-    'payment_url', case when not v_auto then v_trip.payment_url end);
+    'deposit_total', v_deposit,
+    'payment_url', case when not v_settings.wave_auto then v_settings.wave_link end);
 end;
 $$;
 
@@ -379,10 +396,10 @@ set search_path = ''
 as $$
 declare
   v_ids uuid[];
-  v_auto boolean;
+  v_settings public.public_settings;
 begin
   v_ids := private.session_bookings(p_session);
-  select s.wave_auto into v_auto from public.public_settings s where s.id = 1;
+  select * into v_settings from public.public_settings where id = 1;
   return jsonb_build_object('ok', true, 'bookings', (
     select coalesce(jsonb_agg(jsonb_build_object(
       'id', b.id,
@@ -391,6 +408,7 @@ begin
       'created_at', b.created_at,
       'payer_phone', b.payer_phone,
       'payment_reference', b.payment_reference,
+      'pay_deposit', b.pay_deposit,
       -- Argent reçu par Wave, mais réservation pas encore validée : ne plus payer.
       'payment_in_review', exists (
         select 1 from public.wave_payments w
@@ -403,6 +421,7 @@ begin
           'status', x.status,
           'expires_at', p.expires_at,
           'price', p.price,
+          'deposit', private.amount_due(p.price, p.deposit_amount, true),
           'paid_amount', p.paid_amount,
           'remaining', private.remaining_to_pay(p.price, p.paid_amount),
           'refuse_reason', p.refuse_reason,
@@ -414,8 +433,8 @@ begin
           'trip', private.public_trip_summary(t) || jsonb_build_object(
             'deleted', t.deleted_at is not null,
             -- Le lien n'est utile qu'en attente : ensuite, il ne faut plus payer.
-            'payment_url', case when x.status = 'pending' and t.deleted_at is null and not v_auto
-                                then t.payment_url end)
+            'payment_url', case when x.status = 'pending' and t.deleted_at is null and not v_settings.wave_auto
+                                then v_settings.wave_link end)
         ) order by p.created_at, p.id)
         from public.passengers p
         join public.trips t on t.id = p.trip_id
@@ -426,6 +445,32 @@ begin
         where p.booking_id = b.id)
     ) order by b.created_at desc), '[]')
     from public.bookings b where b.id = any(v_ids)));
+exception when raise_exception then
+  return private.refusal(sqlerrm);
+end;
+$$;
+
+-- Au moment de payer : tout le tarif, ou l'acompte. Vaut pour toute la réservation et
+-- peut changer tant qu'elle est en attente. Ne valide rien.
+create function public.passenger_choose_payment(p_session text, p_booking_id uuid, p_deposit boolean)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not (p_booking_id = any(private.session_bookings(p_session))) then
+    return private.refusal('BDT_NOT_FOUND');
+  end if;
+  if not private.allow_attempt('choice', p_booking_id::text, 40, 600) then
+    return private.refusal('BDT_RATE_LIMITED');
+  end if;
+  perform private.begin_action('Choix : acompte ou tarif entier', 'passenger');
+  update public.bookings b set pay_deposit = coalesce(p_deposit, false)
+  where b.id = p_booking_id
+    and exists (select 1 from public.passengers p where p.booking_id = b.id and p.state = 'pending');
+  if not found then return private.refusal('BDT_NOT_EDITABLE'); end if;
+  return jsonb_build_object('ok', true);
 exception when raise_exception then
   return private.refusal(sqlerrm);
 end;
@@ -492,6 +537,7 @@ $$;
 
 grant execute on function
   public.get_public_universities(),
+  public.passenger_choose_payment(text, uuid, boolean),
   public.passenger_update_payment_info(text, uuid, text, text)
   to anon, authenticated;
 grant execute on function public.get_public_universities() to service_role;

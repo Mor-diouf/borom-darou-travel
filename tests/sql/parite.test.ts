@@ -41,6 +41,21 @@ it("statut affiché et place occupée", async () => {
   }
 });
 
+it("montant à payer pour réserver", async () => {
+  for (const [price, deposit, choix, attendu] of [
+    [8000, 1500, false, 8000],
+    [8000, 1500, true, 1500],
+    [1000, 1500, true, 1000],
+  ] as const) {
+    const { r } = await db.one<{ r: number }>(`select private.amount_due($1, $2, $3) as r`, [
+      price,
+      deposit,
+      choix,
+    ]);
+    expect(r).toBe(attendu);
+  }
+});
+
 it("reste à payer", async () => {
   for (const [price, paid] of [
     [8000, 0],

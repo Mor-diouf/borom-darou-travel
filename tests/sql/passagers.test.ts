@@ -259,15 +259,20 @@ describe("scan et embarquement", () => {
 });
 
 describe("vue des listes", () => {
-  it("reste à encaisser : zéro une fois payé, sauf pour un ancien acompte", async () => {
+  it("reste à encaisser : zéro une fois tout payé, le solde après un acompte", async () => {
     const t = await db.trip();
     const [a, b] = [
       await db.reserveOk(t, groupe(2, tel())),
       await db.reserveOk(t, groupe(1, tel())),
     ];
-    await valider(a.booking_id);
-    // Passager d'avant le paiement intégral, qui n'avait versé que 1 500 F.
-    await db.query(`update public.passengers set paid_amount = 1500 where id = $1`, [a.ids[0]]);
+    // Dans ce groupe, l'un a versé l'acompte, l'autre tout le tarif.
+    for (const [i, p_deposit] of [true, false].entries()) {
+      await db.rpc(agent, "admin_validate", {
+        p_booking_id: a.booking_id,
+        p_passenger_ids: [a.ids[i]],
+        p_deposit,
+      });
+    }
     const lignes = await db.as<{ status: string; remaining: number }>(
       agent,
       `select status, remaining from public.admin_passengers where trip_id = $1 order by created_at`,
@@ -278,6 +283,11 @@ describe("vue des listes", () => {
       { status: "confirmed", remaining: 0 },
       { status: "pending", remaining: 8000 },
     ]);
+    const voyage = await db.one(
+      `select received, to_collect from public.admin_trips where id = $1`,
+      [t],
+    );
+    expect(voyage).toEqual({ received: 9500, to_collect: 6500 });
     expect(b.ids).toHaveLength(1);
   });
 

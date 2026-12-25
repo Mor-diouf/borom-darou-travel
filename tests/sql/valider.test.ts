@@ -51,6 +51,27 @@ describe("valider", () => {
     ]);
   });
 
+  it("acompte : le choix de l'étudiant par défaut, corrigé par ce qui est vraiment reçu", async () => {
+    const t = await db.trip();
+    const verse = async (choix: boolean, recu: boolean | null) => {
+      const r = await db.reserveOk(t, groupe(2, tel()));
+      await db.rpc(ANON, "passenger_choose_payment", {
+        p_session: r.session,
+        p_booking_id: r.booking_id,
+        p_deposit: choix,
+      });
+      await db.rpc(agent, "admin_validate", { p_booking_id: r.booking_id, p_deposit: recu });
+      const lignes = await db.query<{ paid_amount: number }>(
+        `select paid_amount from public.passengers where booking_id = $1`,
+        [r.booking_id],
+      );
+      return lignes.map((l) => l.paid_amount);
+    };
+    expect(await verse(true, null)).toEqual([1500, 1500]);
+    expect(await verse(true, false)).toEqual([8000, 8000]);
+    expect(await verse(false, true)).toEqual([1500, 1500]);
+  });
+
   it("expirée, s'il reste des places (4)", async () => {
     const t = await db.trip({ capacity: 2 });
     const r = await db.reserveOk(t, groupe(2, tel()));

@@ -112,14 +112,15 @@ describe("message à l'organisateur (17)", () => {
 });
 
 describe("réponse", () => {
-  it("renvoie le code, le total du groupe et le lien de paiement de CETTE caravane", async () => {
-    const t = await db.trip({ paymentUrl: "https://example.com/bus-a" });
-    const r = await db.reserveOk(t, groupe(5, tel()));
-    expect(r).toMatchObject({ total: 5 * 8000, payment_url: "https://example.com/bus-a" });
+  it("renvoie le code, le tarif et l'acompte du groupe, et le lien de paiement", async () => {
+    const r = await db.reserveOk(await db.trip(), groupe(5, tel()));
+    expect(r).toMatchObject({
+      total: 5 * 8000,
+      deposit_total: 5 * 1500,
+      payment_url: PAYMENT_URL,
+    });
     expect(r.code).toMatch(/^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/);
     expect(r.session).toMatch(/^[0-9a-f]{64}$/);
-    const { payment_url } = await db.reserveOk(await db.trip(), groupe(1, tel()));
-    expect(payment_url).toBe(PAYMENT_URL);
   });
 
   it("ni le code ni le jeton ne sont enregistrés en clair", async () => {

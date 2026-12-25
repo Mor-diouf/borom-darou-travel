@@ -31,8 +31,8 @@ export interface Actor {
 export const ANON: Actor = { role: "anon" };
 export const SERVICE: Actor = { role: "service_role" };
 
-/** Lien de paiement fictif : example.com est un domaine réservé aux exemples. */
-export const PAYMENT_URL = "https://example.com/paiement-de-test";
+/** Lien Wave fictif, dans les réglages. */
+export const PAYMENT_URL = "https://pay.wave.com/m/M_TEST/c/sn/";
 
 const HOUR = 3_600_000;
 
@@ -40,7 +40,9 @@ export class TestDb {
   private constructor(readonly pg: PGlite) {}
 
   static async create(): Promise<TestDb> {
-    return new TestDb(await openDatabase());
+    const db = new TestDb(await openDatabase());
+    await db.query(`update public.public_settings set wave_link = $1`, [PAYMENT_URL]);
+    return db;
   }
 
   async close(): Promise<void> {
@@ -127,8 +129,8 @@ export class TestDb {
     const cloture = new Date(depart.getTime() - (o.closesHoursBefore ?? 1) * HOUR);
     const { id } = await this.one<{ id: string }>(
       `insert into public.trips (bus_label, route_id, direction, departure_at, boarding_time,
-         registration_closes_at, capacity, payment_url, is_published)
-       values ($1, $2, $3, $4, '17:30', $5, $6, $7, $8) returning id`,
+         registration_closes_at, capacity, is_published)
+       values ($1, $2, $3, $4, '17:30', $5, $6, $7) returning id`,
       [
         o.bus ?? `Bus ${Math.floor(Math.random() * 1e6)}`,
         o.route ?? (await this.route(o.university)),
@@ -136,7 +138,6 @@ export class TestDb {
         depart.toISOString(),
         cloture.toISOString(),
         o.capacity ?? 60,
-        o.paymentUrl === undefined ? PAYMENT_URL : o.paymentUrl,
         o.published ?? true,
       ],
     );
@@ -157,9 +158,9 @@ export class TestDb {
     );
     const { id } = await this.one<{ id: string }>(
       `insert into public.passengers (booking_id, trip_id, full_name, phone, stop_id,
-         boarding_point_id, price, paid_amount, state, expires_at,
+         boarding_point_id, price, deposit_amount, paid_amount, state, expires_at,
          confirmed_at, cancelled_at)
-       select $1, $2, $3, $4, s.id, b.id, s.fare,
+       select $1, $2, $3, $4, s.id, b.id, s.fare, 1500,
               case when $5 = 'confirmed' then s.fare else 0 end, $5::public.passenger_state,
               now() + make_interval(secs => $6),
               case when $5 = 'confirmed' then now() end, case when $5 = 'cancelled' then now() end
@@ -242,7 +243,6 @@ export interface TripOptions {
   closesHoursBefore: number;
   capacity: number;
   published: boolean;
-  paymentUrl: string | null;
 }
 
 export interface PassengerOptions {

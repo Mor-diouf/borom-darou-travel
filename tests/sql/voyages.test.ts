@@ -32,7 +32,6 @@ const creer = (o: object = {}) =>
       direction: "from_campus",
       departure_at: DEPART,
       capacity: 50,
-      payment_url: PAYMENT_URL,
       is_published: true,
       ...o,
     },
@@ -80,15 +79,17 @@ describe("créer une caravane", () => {
     expect(f.boarding_points).toHaveLength(19);
   });
 
-  it("brouillon possible sans lien de paiement, publication non", async () => {
-    await expectRefused(creer({ payment_url: " " }), "BDT_PAYMENT_LINK_REQUIRED");
-    const v = await creer({ payment_url: null, is_published: false });
+  it("sans lien Wave dans les réglages : brouillon possible, publication non", async () => {
+    const lien = (url: string | null) =>
+      db.query(`update public.public_settings set wave_link = $1`, [url]);
+    await lien(null);
+    await expectRefused(creer(), "BDT_PAYMENT_LINK_REQUIRED");
+    const v = await creer({ is_published: false });
     await expectRefused(publier(v, true), "BDT_PAYMENT_LINK_REQUIRED");
-    const v2 = await modifier(v, { payment_url: PAYMENT_URL });
-    const v3 = await publier(v2, true);
-    await expectRefused(modifier(v3, { payment_url: "" }), "BDT_PAYMENT_LINK_REQUIRED");
+    await lien(PAYMENT_URL);
+    const v2 = await publier(v, true);
     expect(await fiche(v.id)).not.toBeNull();
-    await publier(v3, false);
+    await publier(v2, false);
     expect(await fiche(v.id)).toBeNull();
   });
 
@@ -105,15 +106,15 @@ describe("créer une caravane", () => {
     expect((await fiche(v.id))!.min_fare).toBe(9000);
   });
 
-  it("paiement automatique : le lien Wave n'est plus demandé", async () => {
-    const auto = (wave_auto: boolean) =>
-      db.rpc(owner, "admin_update_settings", { p_payload: { wave_auto } });
-    await auto(true);
-    const v = await creer({ payment_url: null });
-    // Revenir au manuel laisserait cette caravane sans moyen de payer.
-    await expectRefused(auto(false), "BDT_LINKS_MISSING", { trips: 1 });
-    await modifier(v, { payment_url: PAYMENT_URL });
-    await auto(false);
+  it("tant qu'une caravane est en vente, il reste toujours un moyen de payer", async () => {
+    const regler = (p_payload: object) => db.rpc(owner, "admin_update_settings", { p_payload });
+    await creer();
+    await expectRefused(regler({ wave_link: " " }), "BDT_PAYMENT_LINK_REQUIRED");
+    // Compte Wave relié : le lien ne sert plus.
+    await regler({ wave_auto: true, wave_link: null });
+    await creer();
+    await expectRefused(regler({ wave_auto: false }), "BDT_PAYMENT_LINK_REQUIRED");
+    await regler({ wave_auto: false, wave_link: PAYMENT_URL });
   });
 
   it("deux bus à la même heure sur des lignes différentes ; pas deux fois sur la même", async () => {
@@ -132,7 +133,6 @@ describe("créer une caravane", () => {
       { route_id: null },
       { capacity: 0 },
       { bus_label: " " },
-      { payment_url: "http://pay.wave.com" },
       { registration_closes_at: "2027-01-02T20:00:00Z" },
     ]) {
       await expectRefused(creer(o), "BDT_INVALID_INPUT");
@@ -404,6 +404,8 @@ describe("réglages", () => {
       photo_focus_y: 40,
       photo_zoom: 1.5,
       wave_auto: true,
+      wave_link: "https://pay.wave.com/m/M_AUTRE/c/sn/",
+      deposit_amount: 2000,
       booking_expiry_hours: 6,
       max_seats_per_booker: 4,
       gathering_hours: 3,
@@ -419,14 +421,32 @@ describe("réglages", () => {
           ? "771234567"
           : "Texte";
     }
-    const avant = await db.rpc<Record<string, unknown>>(ANON, "get_public_settings");
+    const lire = async () =>
+      (
+        await db.one<{ r: Record<string, unknown> }>(
+          `select to_jsonb(s) - 'id' - 'updated_at' - 'updated_by' as r from public.public_settings s`,
+        )
+      ).r;
+    const avant = await lire();
     await regler(valeurs);
     // Si une colonne est oubliée dans admin_update_settings, elle garde son ancienne valeur.
-    expect(await db.rpc(ANON, "get_public_settings")).toEqual(valeurs);
+    expect(await lire()).toEqual(valeurs);
     await regler({ notice_hours: 12 });
-    expect(await db.rpc(ANON, "get_public_settings")).toEqual({ ...valeurs, notice_hours: 12 });
+    expect(await lire()).toEqual({ ...valeurs, notice_hours: 12 });
     await regler(avant);
-    expect(await db.rpc(ANON, "get_public_settings")).toEqual(avant);
+    expect(await lire()).toEqual(avant);
+    // Le site public voit tout, sauf le lien Wave : on ne paie qu'après avoir réservé.
+    const { wave_link, ...publics } = avant;
+    expect(wave_link).toBe(PAYMENT_URL);
+    expect(await db.rpc(ANON, "get_public_settings")).toEqual(publics);
+  });
+
+  it("lien Wave collé avec un montant : seul le lien est gardé", async () => {
+    await regler({ wave_link: ` ${PAYMENT_URL}?amount=8000 ` });
+    const { wave_link } = await db.one<{ wave_link: string }>(
+      `select wave_link from public.public_settings`,
+    );
+    expect(wave_link).toBe(PAYMENT_URL);
   });
 
   it("valeurs refusées", async () => {
@@ -435,6 +455,8 @@ describe("réglages", () => {
       { booking_expiry_hours: null },
       { contact_phone: "77 12" },
       { whatsapp_group_url: "http://x" },
+      { wave_link: "https://example.com/m/x" },
+      { deposit_amount: 0 },
       { photo_zoom: "grand" },
     ]) {
       await expectRefused(regler(p), "BDT_INVALID_INPUT");

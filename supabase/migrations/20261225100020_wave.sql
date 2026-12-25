@@ -13,7 +13,8 @@
 -- validée : le paiement apparaît alors dans « À valider », à régler à la main.
 -- =============================================================================
 
--- La demande de paiement d'une réservation en attente, pour son montant exact.
+-- La demande de paiement d'une réservation en attente, pour le montant exact de ce
+-- que l'étudiant a choisi : l'acompte ou le tarif entier.
 -- Renvoie { ok, amount, url } si une page encore valable existe déjà, sinon
 -- { ok, amount, payment_id }. « close » : anciennes pages à fermer chez Wave.
 create function public.system_wave_prepare(p_session text, p_booking_id uuid)
@@ -25,6 +26,7 @@ as $$
 declare
   v_now timestamptz;
   v_ids uuid[];
+  v_deposit boolean;
   v_amount int;
   v_until timestamptz;
   v_deleted boolean;
@@ -49,7 +51,10 @@ begin
              where w.booking_id = p_booking_id and w.problem is not null and w.handled_at is null) then
     return private.refusal('BDT_PAYMENT_IN_REVIEW');   -- déjà payé : ne pas payer deux fois
   end if;
-  select array_agg(p.id order by p.created_at, p.id), sum(p.price), min(p.expires_at), bool_or(t.deleted_at is not null)
+  select b.pay_deposit into v_deposit from public.bookings b where b.id = p_booking_id;
+  select array_agg(p.id order by p.created_at, p.id),
+         sum(private.amount_due(p.price, p.deposit_amount, v_deposit)),
+         min(p.expires_at), bool_or(t.deleted_at is not null)
   into v_ids, v_amount, v_until, v_deleted
   from public.passengers p join public.trips t on t.id = p.trip_id
   where p.booking_id = p_booking_id and p.state = 'pending';
@@ -76,8 +81,8 @@ begin
     returning session_id
   )
   select coalesce(jsonb_agg(session_id) filter (where session_id is not null), '[]') into v_close from closed;
-  insert into public.wave_payments (booking_id, passenger_ids, amount)
-  values (p_booking_id, v_ids, v_amount) returning id into v_payment;
+  insert into public.wave_payments (booking_id, passenger_ids, deposit, amount)
+  values (p_booking_id, v_ids, v_deposit, v_amount) returning id into v_payment;
   return jsonb_build_object('ok', true, 'amount', v_amount, 'payment_id', v_payment, 'close', v_close);
 exception when raise_exception then
   return private.refusal(sqlerrm);
@@ -185,12 +190,13 @@ begin
   end if;
 
   begin
-    select array_agg(distinct p.state), sum(p.price) into v_states, v_due
+    select array_agg(distinct p.state), sum(private.amount_due(p.price, p.deposit_amount, v_pay.deposit))
+    into v_states, v_due
     from public.passengers p where p.id = any(v_pay.passenger_ids);
     if v_states = '{confirmed}' then perform private.fail('BDT_ALREADY_CONFIRMED'); end if;   -- payé deux fois
     if v_states <> '{pending}' then perform private.fail('BDT_NOT_VALIDABLE'); end if;        -- annulée, refusée
     if v_due <> p_amount or v_pay.amount <> p_amount then perform private.fail('BDT_AMOUNT_MISMATCH'); end if;
-    perform private.confirm_passengers(v_booking, v_pay.passenger_ids, null, clock_timestamp());
+    perform private.confirm_passengers(v_booking, v_pay.passenger_ids, v_pay.deposit, null, clock_timestamp());
   exception when raise_exception then
     v_problem := sqlerrm;   -- rien n'est validé, mais le paiement est gardé ci-dessous
   end;

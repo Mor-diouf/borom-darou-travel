@@ -14,24 +14,21 @@ beforeAll(async () => {
 });
 afterAll(() => db.close());
 
-describe("lien de paiement d'une caravane", () => {
-  it("une adresse https, rien d'autre", async () => {
-    for (const url of ["", "http://pay.wave.com/m/x", "javascript:alert(1)", "77 123 45 67"]) {
-      await expectCheck(db.trip({ paymentUrl: url }), "payment_url");
+describe("lien Wave", () => {
+  it("une adresse de paiement Wave sans montant, rien d'autre", async () => {
+    for (const url of [
+      "",
+      "http://pay.wave.com/m/x",
+      "https://pay.wave.com.exemple.sn/m/x",
+      "https://pay.wave.com/m/x?amount=100",
+      "javascript:alert(1)",
+      "77 123 45 67",
+    ]) {
+      await expectCheck(
+        db.query(`update public.public_settings set wave_link = $1`, [url]),
+        "wave_link",
+      );
     }
-  });
-
-  it("chaque caravane a le sien", async () => {
-    const a = await db.trip({ paymentUrl: "https://example.com/a" });
-    const b = await db.trip({ paymentUrl: "https://example.com/b" });
-    const liens = await db.query<{ payment_url: string }>(
-      `select payment_url from public.trips where id = any($1) order by payment_url`,
-      [[a, b]],
-    );
-    expect(liens.map((l) => l.payment_url)).toEqual([
-      "https://example.com/a",
-      "https://example.com/b",
-    ]);
   });
 });
 

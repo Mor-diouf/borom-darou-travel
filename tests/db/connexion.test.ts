@@ -8,7 +8,6 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import type { PublicTrip, PublicTripDetail, PublicUniversity } from "@/lib/domain/public-types";
 
-import { LIEN_FICTIF } from "../../scripts/voyage-test";
 import { anon, cleanup, createTrip, signedIn } from "./helpers";
 
 afterAll(cleanup);
@@ -59,7 +58,12 @@ describe("visiteur", () => {
       anon.rpc("get_public_trips"),
       anon.rpc("get_public_trip", { p_trip_ref: id }),
     ]);
-    expect(reglages.data).toMatchObject({ wave_auto: expect.any(Boolean) });
+    expect(reglages.data).toMatchObject({
+      wave_auto: expect.any(Boolean),
+      deposit_amount: expect.any(Number),
+    });
+    // Le lien Wave n'est donné qu'avec une réservation.
+    expect(reglages.data).not.toHaveProperty("wave_link");
     expect((universites.data as PublicUniversity[]).map((u) => u.id)).toEqual([
       "ziguinchor",
       "kolda",
@@ -70,7 +74,6 @@ describe("visiteur", () => {
     const f = fiche.data as PublicTripDetail;
     expect(f.stops).toHaveLength(16);
     expect(f.boarding_points).toHaveLength(19);
-    expect(JSON.stringify([liste.data, f])).not.toContain(LIEN_FICTIF);
   });
 });
 
@@ -79,8 +82,8 @@ describe("comptes connectés", () => {
     const id = await createTrip();
     const [inconnu, agent] = await Promise.all([signedIn(null), signedIn("agent")]);
     expect((await inconnu.from("trips").select("id")).data).toEqual([]);
-    const lu = await agent.from("trips").select("payment_url").eq("id", id).single();
-    expect(lu.data).toEqual({ payment_url: LIEN_FICTIF });
+    const lu = await agent.from("trips").select("capacity").eq("id", id).single();
+    expect(lu.data).toEqual({ capacity: 10 });
     const ecrit = await agent.from("trips").update({ capacity: 1 }).eq("id", id);
     expect(ecrit.error?.code).toBe("42501");
   });

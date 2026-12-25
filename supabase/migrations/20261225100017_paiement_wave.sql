@@ -1,32 +1,62 @@
 -- =============================================================================
--- 0017 — Paiement intégral par Wave, sans acompte ni numéro de place
+-- 0017 — Paiement par Wave : tout le tarif ou un acompte, sans numéro de place
 --
+-- Un seul lien Wave, dans les réglages. Le site écrit le montant à la fin
+-- (« …/c/sn/?amount=8000 ») : l'étudiant le trouve déjà rempli dans Wave.
 -- Deux modes, au choix dans les réglages (wave_auto) :
 --   automatique  le site demande à Wave une page de paiement au montant exact ;
 --                Wave confirme, la réservation se valide toute seule ;
---   manuel       l'étudiant paie avec le lien du voyage, l'organisateur valide.
+--   manuel       l'étudiant paie avec ce lien, l'organisateur valide.
 --                Sert tant que le compte Wave Business n'est pas relié.
 -- =============================================================================
 
-select private.begin_action('Passage au paiement intégral', 'system');
+select private.begin_action('Passage au lien Wave unique', 'system');
 
 -- -----------------------------------------------------------------------------
--- 1. Plus d'acompte, plus de numéro de place, plus d'autre moyen que Wave
+-- 1. Plus de numéro de place, plus d'autre moyen que Wave, un seul lien
 -- -----------------------------------------------------------------------------
 drop function private.remaining_to_pay(int, int, int);
 drop function public.passenger_update_payment_info(text, uuid, public.payment_method, text, text);
 
-alter table public.passengers drop column deposit_amount, drop column seat_no;
-alter table public.bookings drop column payment_method;
+alter table public.passengers drop column seat_no;
+
+-- Ce que l'étudiant choisit de payer, pour toute la réservation : l'acompte ou le
+-- tarif entier. Avant cette migration, il n'y avait que l'acompte.
+alter table public.bookings
+  drop column payment_method,
+  add column pay_deposit boolean not null default true;
+alter table public.bookings alter column pay_deposit set default false;
 
 alter table public.public_settings
-  drop column deposit_amount,
   drop column orange_money_number,
   drop column mixx_number,
-  add column wave_auto boolean not null default false;
+  add column wave_auto boolean not null default false,
+  -- Sans « ? » ni montant : le site les ajoute.
+  add column wave_link text check (wave_link ~ '^https://pay[.]wave[.]com/[A-Za-z0-9/_-]{1,200}$');
 
--- Reste à payer, jamais négatif. Zéro une fois validé, sauf si le tarif a augmenté
--- depuis (arrêt corrigé, transfert) ou si seul un ancien acompte a été versé.
+-- Le lien Wave le plus utilisé dans les voyages devient celui de tous.
+update public.public_settings
+set wave_link = (
+  select split_part(t.payment_url, '?', 1) from public.trips t
+  where split_part(t.payment_url, '?', 1) ~ '^https://pay[.]wave[.]com/[A-Za-z0-9/_-]{1,200}$'
+  group by 1 order by count(*) desc limit 1);
+
+alter table public.trips
+  drop constraint trips_published_needs_payment_url,
+  drop column payment_url;
+
+-- Ce qu'un passager paie pour réserver : l'acompte, sans dépasser son tarif, ou tout.
+create function private.amount_due(p_price int, p_deposit int, p_pay_deposit boolean)
+returns int
+language sql
+immutable
+set search_path = ''
+as $$
+  select case when p_pay_deposit then least(p_price, p_deposit) else p_price end;
+$$;
+
+-- Reste à payer à l'organisateur le jour du départ, jamais négatif : après un
+-- acompte, ou si le tarif a augmenté depuis (arrêt corrigé, transfert).
 create function private.remaining_to_pay(p_price int, p_paid int)
 returns int
 language sql
@@ -35,10 +65,6 @@ set search_path = ''
 as $$
   select greatest(0, p_price - p_paid);
 $$;
-
--- Le lien Wave du voyage ne sert qu'en mode manuel : l'obligation dépend d'un
--- réglage, elle est donc vérifiée par les fonctions (private.check_publishable).
-alter table public.trips drop constraint trips_published_needs_payment_url;
 
 -- -----------------------------------------------------------------------------
 -- 2. Nom demandé par l'organisateur
@@ -59,6 +85,7 @@ create table public.wave_payments (
   id             uuid primary key default gen_random_uuid(),
   booking_id     uuid not null references public.bookings,
   passenger_ids  uuid[] not null check (cardinality(passenger_ids) >= 1),   -- passagers payés
+  deposit        boolean not null,          -- page ouverte pour l'acompte, ou pour tout
   amount         int not null check (amount > 0),
   status         text not null default 'creating' check (status in (
                    'creating',   -- demandée à Wave, pas encore de réponse

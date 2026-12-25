@@ -1,7 +1,7 @@
 -- =============================================================================
 -- 0019 — Administration par université : lignes, voyages, passagers, listes
--- Remplace les fonctions de la migration 0012 qui parlaient d'acompte, de ville
--- de départ ou de numéro de place. Mêmes règles : rôle vérifié d'abord, verrous
+-- Remplace les fonctions de la migration 0012 qui parlaient de ville de départ, de
+-- numéro de place ou de lien par voyage. Mêmes règles : rôle vérifié d'abord, verrous
 -- dans le même ordre, erreurs « BDT_… ».
 -- =============================================================================
 
@@ -194,7 +194,7 @@ $$;
 -- -----------------------------------------------------------------------------
 
 -- Un voyage publié doit pouvoir être payé : au moins un tarif et, en mode manuel,
--- un lien Wave.
+-- le lien Wave des réglages.
 create function private.check_publishable(p_trip_id uuid)
 returns void
 language plpgsql
@@ -206,15 +206,15 @@ begin
   if not exists (select 1 from public.trip_stops s where s.trip_id = p_trip_id and s.fare > 0) then
     perform private.fail('BDT_FARES_MISSING');
   end if;
-  if exists (select 1 from public.trips t, public.public_settings s
-             where t.id = p_trip_id and t.payment_url is null and s.id = 1 and not s.wave_auto) then
+  if exists (select 1 from public.public_settings s
+             where s.id = 1 and not s.wave_auto and s.wave_link is null) then
     perform private.fail('BDT_PAYMENT_LINK_REQUIRED');
   end if;
 end;
 $$;
 
--- payload = { bus_label, route_id, direction, departure_at, capacity, payment_url?,
---             is_published?, boarding_time?, registration_closes_at? }
+-- payload = { bus_label, route_id, direction, departure_at, capacity, is_published?,
+--             boarding_time?, registration_closes_at? }
 -- Par défaut : heure d'embarquement de la ligne, inscriptions closes 1 h avant.
 create or replace function public.admin_create_trip(p_payload jsonb)
 returns jsonb
@@ -234,12 +234,12 @@ begin
   select * into v_route from public.routes where id = v_trip.route_id for share;
 
   insert into public.trips (bus_label, route_id, direction, departure_at, boarding_time, registration_closes_at,
-    capacity, payment_url, is_published, created_by, updated_by)
+    capacity, is_published, created_by, updated_by)
   values (btrim(v_trip.bus_label), v_trip.route_id, v_trip.direction, v_trip.departure_at,
     coalesce(v_trip.boarding_time, case v_trip.direction when 'to_campus' then v_route.boarding_time_to
                                                          else v_route.boarding_time_from end),
     coalesce(v_trip.registration_closes_at, v_trip.departure_at - interval '1 hour'),
-    v_trip.capacity, nullif(btrim(v_trip.payment_url), ''), coalesce(v_trip.is_published, false), v_uid, v_uid)
+    v_trip.capacity, coalesce(v_trip.is_published, false), v_uid, v_uid)
   returning * into v_trip;
 
   perform private.apply_route(v_trip.id);
@@ -254,7 +254,7 @@ end;
 $$;
 
 -- payload : seulement les champs à modifier, parmi bus_label, route_id, direction,
--- departure_at, boarding_time, registration_closes_at, capacity, payment_url.
+-- departure_at, boarding_time, registration_closes_at, capacity.
 create or replace function public.admin_update_trip(p_trip_id uuid, p_version int, p_payload jsonb)
 returns jsonb
 language plpgsql
@@ -284,7 +284,7 @@ begin
   set bus_label = btrim(v_new.bus_label), route_id = v_new.route_id, direction = v_new.direction,
       departure_at = v_new.departure_at, boarding_time = v_new.boarding_time,
       registration_closes_at = v_new.registration_closes_at, capacity = v_new.capacity,
-      payment_url = nullif(btrim(v_new.payment_url), ''), version = version + 1, updated_by = v_uid
+      version = version + 1, updated_by = v_uid
   where id = p_trip_id;
 
   if v_moved then   -- nouvel itinéraire
@@ -333,7 +333,10 @@ $$;
 -- p_ids : passagers EN ATTENTE de cette réservation, déjà verrouillée. Pour ceux
 -- dont l'heure est passée, la place a été libérée : on revérifie doublons, quota
 -- et places. Refuse sans rien écrire si l'un d'eux ne passe pas.
-create function private.confirm_passengers(p_booking public.bookings, p_ids uuid[], p_by uuid, p_now timestamptz)
+-- p_deposit : on a reçu l'acompte de chacun, et non son tarif entier.
+create function private.confirm_passengers(
+  p_booking public.bookings, p_ids uuid[], p_deposit boolean, p_by uuid, p_now timestamptz
+)
 returns void
 language plpgsql
 security definer
@@ -364,7 +367,8 @@ begin
   end loop;
 
   update public.passengers
-  set state = 'confirmed', paid_amount = price, confirmed_at = p_now, confirmed_by = p_by
+  set state = 'confirmed', paid_amount = private.amount_due(price, deposit_amount, p_deposit),
+      confirmed_at = p_now, confirmed_by = p_by
   where id = any(p_ids);
   perform private.queue_message(p_booking.id, 'booking_validated',
     'Votre réservation est validée ! Votre billet est prêt.');
@@ -373,9 +377,13 @@ $$;
 
 -- « Valider » : l'organisateur a vu l'argent dans Wave. Porte sur toute la
 -- réservation, ou seulement sur p_passenger_ids (« Valider une partie »).
+-- p_deposit : acompte ou tarif entier reçu ; vide = ce que l'étudiant a choisi.
 -- Renvoie { validated, already } ; already = true : quelqu'un l'avait déjà fait,
 -- et l'étudiant ne reçoit pas un second message.
-create or replace function public.admin_validate(p_booking_id uuid, p_passenger_ids uuid[] default null)
+drop function public.admin_validate(uuid, uuid[]);
+create function public.admin_validate(
+  p_booking_id uuid, p_passenger_ids uuid[] default null, p_deposit boolean default null
+)
 returns jsonb
 language plpgsql
 security definer
@@ -404,7 +412,8 @@ begin
   end if;
   if v_pending is null then return jsonb_build_object('validated', 0, 'already', true); end if;
 
-  perform private.confirm_passengers(v_booking, v_pending, v_uid, clock_timestamp());
+  perform private.confirm_passengers(v_booking, v_pending, coalesce(p_deposit, v_booking.pay_deposit),
+    v_uid, clock_timestamp());
   -- Un paiement Wave resté en suspens sur cette réservation est donc réglé.
   update public.wave_payments set handled_at = now(), handled_by = v_uid
   where booking_id = p_booking_id and problem is not null and handled_at is null;
@@ -661,21 +670,20 @@ as $$
 declare
   v_uid uuid := private.require_role('owner');
   v public.public_settings;
-  v_auto boolean;
-  v_missing int;
+  v_payable boolean;   -- les étudiants pouvaient-ils payer avant ce changement ?
 begin
   perform private.begin_action('Réglages modifiés');
   select * into v from public.public_settings where id = 1 for update;
-  v_auto := v.wave_auto;
+  v_payable := v.wave_auto or v.wave_link is not null;
   v := jsonb_populate_record(v, p_payload);
+  -- Collé avec « ?amount=… » : on garde le lien seul.
+  v.wave_link := nullif(split_part(btrim(v.wave_link), '?', 1), '');
 
-  -- Retour au paiement manuel : chaque voyage publié doit avoir son lien Wave.
-  if v_auto and not v.wave_auto then
-    select count(*) into v_missing from public.trips t
-    where t.is_published and t.deleted_at is null and t.departure_at > now() and t.payment_url is null;
-    if v_missing > 0 then
-      perform private.fail('BDT_LINKS_MISSING', jsonb_build_object('trips', v_missing));
-    end if;
+  -- Des caravanes sont en vente : il doit rester un moyen de payer.
+  if v_payable and not v.wave_auto and v.wave_link is null and exists (
+       select 1 from public.trips t
+       where t.is_published and t.deleted_at is null and t.departure_at > now()) then
+    perform private.fail('BDT_PAYMENT_LINK_REQUIRED');
   end if;
 
   update public.public_settings
@@ -691,7 +699,8 @@ begin
       advantages_image_url = v.advantages_image_url, advantages_video_url = v.advantages_video_url,
       booking_expiry_hours = v.booking_expiry_hours, max_seats_per_booker = v.max_seats_per_booker,
       gathering_hours = v.gathering_hours, notice_hours = v.notice_hours,
-      wave_auto = v.wave_auto, whatsapp_enabled = v.whatsapp_enabled, updated_by = v_uid
+      deposit_amount = v.deposit_amount, wave_link = v.wave_link, wave_auto = v.wave_auto,
+      whatsapp_enabled = v.whatsapp_enabled, updated_by = v_uid
   where id = 1;
 exception when data_exception or integrity_constraint_violation then
   perform private.fail('BDT_INVALID_INPUT');
@@ -709,6 +718,7 @@ select
   p.id, p.booking_id, p.trip_id, p.full_name, p.phone,
   private.passenger_status(p.state, p.expires_at, p.boarded_at, now()) as status,
   p.expires_at, p.price, p.paid_amount,
+  least(p.price, p.deposit_amount) as deposit,
   private.remaining_to_pay(p.price, p.paid_amount) as remaining,
   (select coalesce(sum(r.amount), 0)::int from public.refunds r where r.passenger_id = p.id) as refunded,
   p.stop_id, s.name as stop, s.position as stop_position,
@@ -717,7 +727,7 @@ select
   p.confirmed_at, p.refuse_reason, p.cancelled_at, p.cancel_reason, p.boarded_at, p.created_at,
   t.bus_label, t.bus_number, t.direction, t.departure_at,
   u.id as university_id, u.short_name as university,
-  b.booker_name, b.booker_phone, b.payer_phone, b.payment_reference,
+  b.booker_name, b.booker_phone, b.payer_phone, b.payment_reference, b.pay_deposit,
   -- Payé par Wave, sans intervention : numéro de la transaction.
   (select w.transaction_id from public.wave_payments w
    where w.booking_id = p.booking_id and w.status = 'paid' and p.id = any(w.passenger_ids)
@@ -745,12 +755,12 @@ select
   t.id, t.bus_label, t.bus_number, t.route_id, t.direction,
   u.id as university_id, u.short_name as university,
   private.trip_cities(r.cities, u.city, t.direction) as cities,
-  t.departure_at, t.boarding_time, t.registration_closes_at, t.capacity, t.payment_url,
+  t.departure_at, t.boarding_time, t.registration_closes_at, t.capacity,
   t.is_published, t.deleted_at, t.version, t.created_at,
   n.pending, n.confirmed, n.boarded, n.expired,
   greatest(t.capacity - n.pending - n.confirmed, 0) as free_seats,
   n.received,     -- montants reçus, moins les remboursements
-  n.to_collect    -- reste à encaisser (tarif augmenté après paiement)
+  n.to_collect    -- reste à encaisser le jour du départ
 from public.trips t
 join public.routes r on r.id = t.route_id
 join public.universities u on u.id = r.university_id
@@ -801,6 +811,7 @@ grant execute on function
   private.trip_cities(text[], text, public.trip_direction)
   to authenticated;
 grant execute on function
+  public.admin_validate(uuid, uuid[], boolean),
   public.admin_save_route(uuid, int, jsonb),
   public.admin_delete_route(uuid),
   public.admin_save_university(text, jsonb)

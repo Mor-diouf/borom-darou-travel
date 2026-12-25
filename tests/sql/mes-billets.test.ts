@@ -120,6 +120,7 @@ describe("lecture", () => {
       stop: "Kaolack",
       boarding_point: "ENTRE-PAVILLON ABC",
       price: 8000,
+      deposit: 1500,
       dropoff_point: null,
       paid_amount: 0,
       remaining: 8000,
@@ -139,11 +140,7 @@ describe("lecture", () => {
     const t = await db.trip();
     const r = await db.reserveOk(t, groupe(1, tel()));
     const lien = async () => (await fiches(r.session))[0]!.passengers[0]!.trip;
-    await db.query(
-      `update public.trips set payment_url = 'https://example.com/neuf' where id = $1`,
-      [t],
-    );
-    expect((await lien()).payment_url).toBe("https://example.com/neuf");
+    expect((await lien()).payment_url).toBe(PAYMENT_URL);
     await db.query(`update public.trips set deleted_at = now() where id = $1`, [t]);
     expect(await lien()).toMatchObject({ payment_url: null, deleted: true });
     await db.query(`update public.trips set deleted_at = null where id = $1`, [t]);
@@ -154,6 +151,47 @@ describe("lecture", () => {
   it("ne renvoie jamais l'empreinte du code", async () => {
     const r = await db.reserveOk(await db.trip(), groupe(1, tel()));
     expect(JSON.stringify(await fiches(r.session))).not.toMatch(/hash|\$2a\$/);
+  });
+});
+
+describe("choisir : tout payer, ou un acompte", () => {
+  const choisir = (session: string, booking: string, p_deposit: boolean | null) =>
+    appel("choose_payment", { p_session: session, p_booking_id: booking, p_deposit });
+
+  it("tout par défaut ; le choix change tant que la réservation est en attente", async () => {
+    const r = await db.reserveOk(await db.trip(), groupe(2, tel()));
+    const choix = async () => (await fiches(r.session))[0]!.pay_deposit;
+    expect(await choix()).toBe(false);
+    expect(await choisir(r.session, r.booking_id, true)).toEqual({ ok: true });
+    expect(await choix()).toBe(true);
+    await choisir(r.session, r.booking_id, false);
+    expect(await choix()).toBe(false);
+    await choisir(r.session, r.booking_id, true);
+    // Rien n'est validé par ce choix.
+    expect(await db.statuses(r.booking_id)).toEqual(["pending", "pending"]);
+    await db.rpc(agent, "admin_validate", { p_booking_id: r.booking_id });
+    expect(code(await choisir(r.session, r.booking_id, false))).toBe("BDT_NOT_EDITABLE");
+  });
+
+  it("seulement pour ses propres réservations", async () => {
+    const t = await db.trip();
+    const [a, b] = [
+      await db.reserveOk(t, groupe(1, tel())),
+      await db.reserveOk(t, groupe(1, tel())),
+    ];
+    expect(code(await choisir(b.session, a.booking_id, true))).toBe("BDT_NOT_FOUND");
+    expect((await fiches(a.session))[0]!.pay_deposit).toBe(false);
+  });
+
+  it("l'acompte est celui du jour de la réservation, sans dépasser le tarif", async () => {
+    const t = await db.trip();
+    const avant = await db.reserveOk(t, groupe(1, tel()));
+    await db.query(`update public.public_settings set deposit_amount = 9000`);
+    const apres = await db.reserveOk(t, groupe(1, tel()));
+    await db.query(`update public.public_settings set deposit_amount = 1500`);
+    expect(apres).toMatchObject({ total: 8000, deposit_total: 8000 });
+    expect((await fiches(avant.session))[0]!.passengers[0]!.deposit).toBe(1500);
+    expect((await fiches(apres.session))[0]!.passengers[0]!.deposit).toBe(8000);
   });
 });
 
