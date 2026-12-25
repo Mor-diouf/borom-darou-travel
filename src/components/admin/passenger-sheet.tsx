@@ -4,20 +4,33 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Field, Input, Select } from "@/components/ui/field";
+import { Loaded } from "@/components/ui/loaded";
 import { Notice } from "@/components/ui/notice";
 import { Sheet } from "@/components/ui/sheet";
 import { StatusPill } from "@/components/ui/status-pill";
+import { CANCELLATION_FEE } from "@/content/conditions";
 import { useAdmin, useAdminAction } from "@/hooks/useAdmin";
 import type { AdminPassenger } from "@/lib/domain/admin-types";
 import { formatPhone, normalizePhone } from "@/lib/domain/identity";
 import { formatMoneyShort } from "@/lib/domain/money";
-import { METHOD_LABELS, terminusOf } from "@/lib/domain/public-types";
+import {
+  DIRECTION_LABELS,
+  type PublicBoardingPoint,
+  type PublicStop,
+} from "@/lib/domain/public-types";
 import { formatShortDateTime } from "@/lib/domain/time";
+import {
+  boardingPoints,
+  dropoffPoints,
+  fareOf,
+  withStop,
+  type WizardRow,
+} from "@/lib/domain/wizard";
 import { adminRpc, lire } from "@/lib/rpc";
 import { supabase } from "@/lib/supabase";
 
 import { ReasonForm, TransferForm } from "./forms";
-import { ActionError, CallButtons, Loaded } from "./parts";
+import { ActionError, CallButtons } from "./parts";
 
 type Vue = "fiche" | "corriger" | "transferer" | "refuser" | "annuler" | "rembourser" | "retirer";
 const TITRES: Record<Vue, string> = {
@@ -71,8 +84,8 @@ export function PassengerSheet({ id, onClose }: { id: string; onClose: () => voi
                   {vue === "annuler" && (
                     <>
                       <Notice tone="warning">
-                        La place est libérée tout de suite. L&apos;acompte reste enregistré : notez
-                        un remboursement si vous l&apos;avez rendu.
+                        La place est libérée tout de suite. Le paiement reste enregistré : notez un
+                        remboursement si vous l&apos;avez rendu.
                       </Notice>
                       <ReasonForm
                         label="Annuler ce passager"
@@ -129,22 +142,22 @@ function Fiche({ p, setVue }: { p: AdminPassenger; setVue: (v: Vue) => void }) {
     adminRpc<{ code: string }>("admin_rotate_booking_code", { p_booking_id: p.booking_id }),
   );
   const lignes: [string, string | null][] = [
-    ["Trajet", `${p.origin} → ${terminusOf(p.origin)}`],
+    ["Trajet", `${p.university} · ${DIRECTION_LABELS[p.direction]}`],
     ["Départ", `${p.bus_label} · ${formatShortDateTime(p.departure_at)}`],
-    [p.origin === "Dakar" ? "Monte à" : "Descend à", p.stop],
+    [p.direction === "to_campus" ? "Monte à" : "Descend à", p.stop],
     ["Embarquement", p.boarding_point],
-    ["Place", p.seat_no ? String(p.seat_no) : null],
+    ["Descente", p.dropoff_point],
     ["Tarif", formatMoneyShort(p.price)],
+    ["Payé", p.paid_amount > 0 ? formatMoneyShort(p.paid_amount) : null],
     [
-      p.paid_amount > 0 ? "Acompte reçu" : "Acompte demandé",
-      formatMoneyShort(p.paid_amount || p.deposit_amount),
+      "Reste à payer",
+      (actif || p.status === "boarded") && p.remaining > 0 ? formatMoneyShort(p.remaining) : null,
     ],
-    ["Reste à payer", actif || p.status === "boarded" ? formatMoneyShort(p.remaining) : null],
     ["Remboursé", p.refunded > 0 ? formatMoneyShort(p.refunded) : null],
     ["Réservé par", `${p.booker_name} · ${formatPhone(p.booker_phone)}`],
     ["Payé depuis", p.payer_phone && formatPhone(p.payer_phone)],
-    ["Moyen", p.payment_method && METHOD_LABELS[p.payment_method]],
     ["Référence", p.payment_reference],
+    ["Transaction Wave", p.wave_transaction],
     ["Réservé le", formatShortDateTime(p.created_at)],
     ["Validé le", p.confirmed_at && formatShortDateTime(p.confirmed_at)],
     ["Embarqué le", p.boarded_at && formatShortDateTime(p.boarded_at)],
@@ -227,44 +240,53 @@ function Fiche({ p, setVue }: { p: AdminPassenger; setVue: (v: Vue) => void }) {
 }
 
 function Corriger({ p, onDone }: { p: AdminPassenger; onDone: () => void }) {
-  const [f, setF] = useState({
-    full_name: p.full_name,
+  // Mêmes règles que la réservation (wizard.ts) : arrêt, puis points possibles.
+  const [f, setF] = useState<WizardRow>({
+    fullName: p.full_name,
     phone: p.phone,
-    stop_id: p.stop_id,
-    boarding_point_id: p.boarding_point_id,
-    seat_no: p.seat_no ? String(p.seat_no) : "",
+    stopId: p.stop_id,
+    boardingPointId: p.boarding_point_id,
+    dropoffPointId: p.dropoff_point_id ?? "",
   });
-  const { data: itineraire } = useQuery({
+  const { data } = useQuery({
     queryKey: ["admin", "arrets", p.trip_id],
     queryFn: async () => {
       const [stops, points] = await Promise.all([
-        lire<{ id: string; name: string; fare: number }[]>(
+        lire<PublicStop[]>(
           supabase.from("trip_stops").select().eq("trip_id", p.trip_id).order("position"),
         ),
-        lire<{ id: string; name: string; stop_id: string | null; is_active: boolean }[]>(
+        lire<(PublicBoardingPoint & { is_active: boolean })[]>(
           supabase.from("boarding_points").select().eq("trip_id", p.trip_id).order("position"),
         ),
       ]);
       return { stops, points };
     },
   });
-  const pointsDe = (stop: string) =>
-    (itineraire?.points ?? []).filter(
-      (b) =>
-        (b.stop_id === null || b.stop_id === stop) && (b.is_active || b.id === p.boarding_point_id),
-    );
+  // Points fermés et arrêts sans tarif : gardés seulement s'ils sont ceux du passager.
+  const trip = data && {
+    direction: p.direction,
+    stops: data.stops.filter((s) => s.fare > 0 || s.id === p.stop_id),
+    boarding_points: data.points.filter(
+      (b) => b.is_active || [p.boarding_point_id, p.dropoff_point_id].includes(b.id),
+    ),
+  };
+  const montees = trip ? boardingPoints(trip, f.stopId) : [];
+  const descentes = trip ? dropoffPoints(trip, f.stopId) : [];
   const envoyer = useAdminAction(
     () =>
       adminRpc("admin_update_passenger", {
         p_passenger_id: p.id,
         p_payload: {
-          ...f,
+          full_name: f.fullName,
           phone: normalizePhone(f.phone),
-          seat_no: f.seat_no ? Number(f.seat_no) : null,
+          stop_id: f.stopId,
+          boarding_point_id: f.boardingPointId,
+          dropoff_point_id: f.dropoffPointId || null,
         },
       }),
     { message: "Fiche corrigée", onDone },
   );
+  const incomplet = !trip || !f.boardingPointId || (descentes.length > 0 && !f.dropoffPointId);
   return (
     <form
       className="space-y-4"
@@ -275,9 +297,9 @@ function Corriger({ p, onDone }: { p: AdminPassenger; onDone: () => void }) {
     >
       <Field label="Prénom et nom">
         <Input
-          value={f.full_name}
+          value={f.fullName}
           maxLength={90}
-          onChange={(e) => setF({ ...f, full_name: e.target.value })}
+          onChange={(e) => setF({ ...f, fullName: e.target.value })}
         />
       </Field>
       <Field label="Téléphone">
@@ -288,56 +310,68 @@ function Corriger({ p, onDone }: { p: AdminPassenger; onDone: () => void }) {
           onChange={(e) => setF({ ...f, phone: e.target.value })}
         />
       </Field>
-      <Field label="Arrêt" hint="Changer d'arrêt change le tarif et le reste à payer.">
-        <Select
-          value={f.stop_id}
-          onChange={(e) => {
-            const stop_id = e.target.value;
-            const points = pointsDe(stop_id);
-            const garde = points.some((b) => b.id === f.boarding_point_id);
-            setF({
-              ...f,
-              stop_id,
-              boarding_point_id: garde ? f.boarding_point_id : (points[0]?.id ?? ""),
-            });
-          }}
-        >
-          {itineraire?.stops
-            .filter((s) => s.fare > 0 || s.id === p.stop_id)
-            .map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name} · {formatMoneyShort(s.fare)}
-              </option>
-            ))}
-        </Select>
-      </Field>
-      <Field label="Point d'embarquement">
-        <Select
-          value={f.boarding_point_id}
-          onChange={(e) => setF({ ...f, boarding_point_id: e.target.value })}
-        >
-          {pointsDe(f.stop_id).map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.name}
+      <Field
+        label="Arrêt"
+        hint={
+          trip && f.stopId !== p.stop_id
+            ? `Nouveau tarif : ${formatMoneyShort(fareOf(trip, f))}`
+            : "Changer d'arrêt ou de point applique le tarif du moment."
+        }
+      >
+        <Select value={f.stopId} onChange={(e) => trip && setF(withStop(trip, f, e.target.value))}>
+          {trip?.stops.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name} · {formatMoneyShort(s.fare)}
             </option>
           ))}
         </Select>
       </Field>
-      {p.status === "confirmed" && (
-        <Field label="Numéro de place (facultatif)">
-          <Input
-            inputMode="numeric"
-            value={f.seat_no}
-            maxLength={3}
-            onChange={(e) => setF({ ...f, seat_no: e.target.value.replace(/\D/g, "") })}
-          />
-        </Field>
+      <ChoixPoint
+        label="Point d'embarquement"
+        points={montees}
+        value={f.boardingPointId}
+        onChange={(boardingPointId) => setF({ ...f, boardingPointId })}
+      />
+      {descentes.length > 0 && (
+        <ChoixPoint
+          label="Point de descente"
+          points={descentes}
+          value={f.dropoffPointId}
+          onChange={(dropoffPointId) => setF({ ...f, dropoffPointId })}
+        />
       )}
       <ActionError error={envoyer.error} />
-      <Button type="submit" block disabled={envoyer.isPending || !itineraire}>
+      <Button type="submit" block disabled={envoyer.isPending || incomplet}>
         Enregistrer
       </Button>
     </form>
+  );
+}
+
+function ChoixPoint({
+  label,
+  points,
+  value,
+  onChange,
+}: {
+  label: string;
+  points: PublicBoardingPoint[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  return (
+    <Field label={label}>
+      <Select value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="" disabled>
+          Choisir
+        </option>
+        {points.map((b) => (
+          <option key={b.id} value={b.id}>
+            {b.name}
+          </option>
+        ))}
+      </Select>
+    </Field>
   );
 }
 
@@ -356,9 +390,13 @@ function Rembourser({ p, onDone }: { p: AdminPassenger; onDone: () => void }) {
   return (
     <div className="space-y-4">
       <Notice tone="info">
-        L&apos;application n&apos;envoie pas d&apos;argent : notez ici ce que vous avez déjà rendu.
+        L&apos;application n&apos;envoie pas d&apos;argent : remboursez dans Wave, puis notez ici ce
+        que vous avez rendu.
       </Notice>
-      <Field label="Montant rendu (F CFA)">
+      <Field
+        label="Montant rendu (F CFA)"
+        hint={`Annulation définitive : ${formatMoneyShort(CANCELLATION_FEE)} de retenue par personne, selon vos conditions.`}
+      >
         <Input
           inputMode="numeric"
           value={montant}

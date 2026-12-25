@@ -1,9 +1,8 @@
 /** Petits éléments communs aux pages de l'administration. */
-import type { UseQueryResult } from "@tanstack/react-query";
 import { MessageCircle, Phone } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { Button, ButtonAnchor } from "@/components/ui/button";
+import { ButtonAnchor } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Notice } from "@/components/ui/notice";
 import type { AdminTrip } from "@/lib/domain/admin-types";
@@ -23,34 +22,6 @@ export function PageHead({ title, children }: { title: string; children?: ReactN
       <h1 className="text-3xl font-extrabold tracking-tight max-md:sr-only">{title}</h1>
       {children}
     </div>
-  );
-}
-
-/** Attente, panne, puis contenu. Une relecture ratée garde ce qui est déjà affiché. */
-export function Loaded<T>({
-  query,
-  children,
-}: {
-  query: Pick<UseQueryResult<T>, "data" | "error" | "refetch">;
-  children: (data: T) => ReactNode;
-}) {
-  if (query.data !== undefined) return children(query.data);
-  if (query.error) {
-    return (
-      <Notice tone="warning" title="Chargement impossible" role="alert">
-        <p>{query.error.message}</p>
-        <Button variant="outline" size="sm" className="mt-2" onClick={() => void query.refetch()}>
-          Réessayer
-        </Button>
-      </Notice>
-    );
-  }
-  return (
-    <div
-      role="status"
-      aria-label="Chargement"
-      className="h-56 animate-pulse rounded-[20px] bg-white shadow-card"
-    />
   );
 }
 

@@ -7,12 +7,13 @@ import { Notice } from "@/components/ui/notice";
 import { useAdminAction, useAdminTrips } from "@/hooks/useAdmin";
 import { useNow } from "@/hooks/useNow";
 import type { AdminPassenger } from "@/lib/domain/admin-types";
+import { endsLabel } from "@/lib/domain/public-types";
 import { formatShortDateTime } from "@/lib/domain/time";
 import { adminRpc } from "@/lib/rpc";
 
 import { ActionError } from "./parts";
 
-const MOTIFS = ["Paiement non reçu", "Bus complet, acompte rendu", "Réservation en double"];
+const MOTIFS = ["Paiement non reçu", "Bus complet, paiement rendu", "Réservation en double"];
 
 /** Motif au choix ou libre : l'étudiant le lit dans « Mes billets ». */
 export function ReasonForm({
@@ -53,7 +54,7 @@ export function ReasonForm({
   );
 }
 
-/** Vers un autre bus à venir, dans le même sens et avec assez de places. */
+/** Vers un autre bus à venir : même université, même sens, assez de places. */
 export function TransferForm({
   passengers,
   onDone,
@@ -66,7 +67,8 @@ export function TransferForm({
   const bus = (useAdminTrips().data ?? []).filter(
     (t) =>
       t.id !== premier.trip_id &&
-      t.origin === premier.origin &&
+      t.university_id === premier.university_id &&
+      t.direction === premier.direction &&
       !t.deleted_at &&
       new Date(t.departure_at) > now &&
       t.free_seats >= passengers.length,
@@ -84,8 +86,8 @@ export function TransferForm({
   if (bus.length === 0) {
     return (
       <Notice tone="warning">
-        Aucun autre bus à venir dans ce sens n&apos;a assez de places. Créez une caravane ou
-        augmentez la capacité.
+        Aucun autre bus à venir de cette université, dans ce sens, n&apos;a assez de places. Créez
+        une caravane ou augmentez la capacité.
       </Notice>
     );
   }
@@ -93,13 +95,14 @@ export function TransferForm({
     <div className="space-y-4">
       <Field
         label="Nouveau bus"
-        hint="L'acompte suit le passager ; le tarif est celui du nouveau bus."
+        hint="Le paiement suit le passager ; le tarif est celui du nouveau bus."
       >
         <Select value={vers} onChange={(e) => setVers(e.target.value)}>
           <option value="">Choisir…</option>
           {bus.map((t) => (
             <option key={t.id} value={t.id}>
-              {t.bus_label} · {formatShortDateTime(t.departure_at)} · {t.free_seats} libres
+              {t.bus_label} · {endsLabel(t.cities)} · {formatShortDateTime(t.departure_at)} ·{" "}
+              {t.free_seats} libres
             </option>
           ))}
         </Select>

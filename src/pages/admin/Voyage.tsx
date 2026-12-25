@@ -1,23 +1,25 @@
-import { Copy, FileSpreadsheet, Pencil, Search } from "lucide-react";
+import { Copy, FileSpreadsheet, MapPin, Pencil, Search } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
-import { ActionError, Loaded, PageHead, SeatsMeter, TripStatePill } from "@/components/admin/parts";
+import { ActionError, PageHead, SeatsMeter, TripStatePill } from "@/components/admin/parts";
 import { PassengerList } from "@/components/admin/passenger-list";
 import { ShareTrip } from "@/components/trips/share-trip";
 import { TripBand, TripRoute } from "@/components/trips/trip-parts";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/field";
+import { Loaded } from "@/components/ui/loaded";
 import { Notice } from "@/components/ui/notice";
 import { Sheet } from "@/components/ui/sheet";
 import { Tabs } from "@/components/ui/tabs";
 import { useAdmin, useAdminAction, useAdminTrips, useTripPassengers } from "@/hooks/useAdmin";
 import { useNow } from "@/hooks/useNow";
+import { useSettings } from "@/hooks/useSettings";
 import type { AdminPassenger, AdminTrip } from "@/lib/domain/admin-types";
 import { sansAccents, tripState } from "@/lib/domain/admin-view";
 import { formatMoneyShort } from "@/lib/domain/money";
-import { terminusOf } from "@/lib/domain/public-types";
+import { routeLabel } from "@/lib/domain/public-types";
 import { formatLongDateTime, formatTime } from "@/lib/domain/time";
 import { env } from "@/lib/env";
 import { adminRpc } from "@/lib/rpc";
@@ -53,10 +55,13 @@ function Details({ trip }: { trip: AdminTrip }) {
   const now = useNow();
   const { isOwner } = useAdmin();
   const etat = tripState(trip, now);
+  // Sans lien Wave, une caravane ne se publie pas (sauf si Wave confirme tout seul).
+  const payable = useSettings().wave_auto || Boolean(trip.payment_url);
   const chiffres = [
-    ["Acomptes reçus", trip.received],
-    ["Reste à encaisser", trip.to_collect],
-  ] as const;
+    { nom: "Reçu", montant: trip.received },
+    // Seulement si un tarif a changé après le paiement
+    ...(trip.to_collect > 0 ? [{ nom: "Reste à encaisser", montant: trip.to_collect }] : []),
+  ];
   return (
     <>
       <section className="overflow-hidden rounded-[20px] bg-white shadow-card">
@@ -71,7 +76,7 @@ function Details({ trip }: { trip: AdminTrip }) {
           <TripRoute trip={trip} className="text-lg" />
           <SeatsMeter trip={trip} />
           <dl className="grid grid-cols-2 gap-3">
-            {chiffres.map(([nom, montant]) => (
+            {chiffres.map(({ nom, montant }) => (
               <div key={nom} className="rounded-xl bg-sky-50 p-3.5">
                 <dt className="text-sm text-muted-foreground">{nom}</dt>
                 <dd className="text-lg font-extrabold whitespace-nowrap">
@@ -82,12 +87,12 @@ function Details({ trip }: { trip: AdminTrip }) {
           </dl>
           {isOwner && etat === "draft" && (
             <Notice tone="warning" title="Brouillon">
-              {trip.payment_url
+              {payable
                 ? "Les étudiants ne voient pas encore cette caravane."
                 : "Ajoutez le lien de paiement pour pouvoir la publier."}
             </Notice>
           )}
-          <Actions trip={trip} etat={etat} isOwner={isOwner} />
+          <Actions trip={trip} etat={etat} isOwner={isOwner} payable={payable} />
         </div>
       </section>
       <Passagers trip={trip} />
@@ -99,10 +104,12 @@ function Actions({
   trip,
   etat,
   isOwner,
+  payable,
 }: {
   trip: AdminTrip;
   etat: ReturnType<typeof tripState>;
   isOwner: boolean;
+  payable: boolean;
 }) {
   const navigate = useNavigate();
   const [corbeille, setCorbeille] = useState(false);
@@ -128,7 +135,7 @@ function Actions({
             Restaurer
           </Button>
         )}
-        {isOwner && etat === "draft" && trip.payment_url && (
+        {isOwner && etat === "draft" && payable && (
           <Button disabled={publier.isPending} onClick={() => publier.mutate(true)}>
             Publier
           </Button>
@@ -140,6 +147,9 @@ function Actions({
             </ButtonLink>
             <ButtonLink variant="outline" to={`/admin/voyages/nouveau?copie=${trip.id}`}>
               <Copy aria-hidden /> Ajouter un bus
+            </ButtonLink>
+            <ButtonLink variant="outline" to={`/admin/lignes?ligne=${trip.route_id}`}>
+              <MapPin aria-hidden /> Arrêts et tarifs
             </ButtonLink>
           </>
         )}
@@ -164,7 +174,7 @@ function Actions({
       {["open", "full"].includes(etat) && (
         <ShareTrip
           url={`${env.siteUrl}/voyages/${trip.id}`}
-          text={`${trip.origin} → ${terminusOf(trip.origin)}, ${formatLongDateTime(trip.departure_at)} (${trip.bus_label}). Réservez votre place :`}
+          text={`${routeLabel(trip.cities)}, ${formatLongDateTime(trip.departure_at)} (${trip.bus_label}). Réservez votre place :`}
         />
       )}
       <Sheet

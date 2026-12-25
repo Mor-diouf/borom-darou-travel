@@ -23,9 +23,11 @@ import {
   useInactivite,
   useSessionUser,
   useToValidate,
+  useWaveAlerts,
 } from "@/hooks/useAdmin";
 import { useOnline } from "@/hooks/useOnline";
 import { usePageTitle } from "@/hooks/usePageTitle";
+import { useSettings } from "@/hooks/useSettings";
 import type { AdminProfile } from "@/lib/domain/admin-types";
 import { initials } from "@/lib/domain/admin-view";
 import { cn } from "@/lib/utils";
@@ -114,7 +116,10 @@ function Cadre({ profil, onQuit }: { profil: AdminProfile; onQuit: () => void })
   const enLigne = useOnline();
   const { title, back } = (useMatches().at(-1)?.handle ?? { title: "" }) as AdminHandle;
   usePageTitle(title);
-  const aValider = useToValidate("pending").data?.length ?? 0;
+  // Paiement automatique : seuls les cas particuliers demandent un geste.
+  const auto = useSettings().wave_auto;
+  const attente = useToValidate("pending").data?.length ?? 0;
+  const aValider = (useWaveAlerts().data?.length ?? 0) + (auto ? 0 : attente);
   const actif = (to: string) => (to === "/admin" ? pathname === to : pathname.startsWith(to));
   const compteur = (to: string) =>
     to === "/admin" && aValider > 0 ? (

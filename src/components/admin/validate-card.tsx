@@ -6,11 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/field";
 import { Sheet } from "@/components/ui/sheet";
 import { useAdminAction, useAdminTrips } from "@/hooks/useAdmin";
+import { useSettings } from "@/hooks/useSettings";
 import type { ToValidate } from "@/lib/domain/admin-view";
 import { timeLeft } from "@/lib/domain/deadlines";
 import { formatPhone } from "@/lib/domain/identity";
 import { formatMoneyShort } from "@/lib/domain/money";
-import { METHOD_LABELS, terminusOf } from "@/lib/domain/public-types";
+import { DIRECTION_LABELS } from "@/lib/domain/public-types";
 import { formatShortDateTime, HOUR_MS } from "@/lib/domain/time";
 import { adminRpc } from "@/lib/rpc";
 import { cn } from "@/lib/utils";
@@ -28,6 +29,7 @@ const TITRES: Record<Vue, string> = {
 
 /** Une réservation à valider : ce qu'il faut chercher dans Wave, et un bouton. */
 export function ValidateCard({ booking, now }: { booking: ToValidate; now: Date }) {
+  const auto = useSettings().wave_auto;
   const [vue, setVue] = useState<Vue | null>(null);
   const [choix, setChoix] = useState<string[]>([]);
   const p = booking.passengers[0]!;
@@ -63,7 +65,7 @@ export function ValidateCard({ booking, now }: { booking: ToValidate; now: Date 
             {booking.booker_name}
           </h2>
           <p className="text-sm leading-snug text-muted-foreground">
-            {p.bus_label} · {p.origin} → {terminusOf(p.origin)}
+            {p.bus_label} · {p.university} · {DIRECTION_LABELS[p.direction]}
             <br />
             {formatShortDateTime(p.departure_at)}
           </p>
@@ -86,9 +88,7 @@ export function ValidateCard({ booking, now }: { booking: ToValidate; now: Date 
           </dd>
         </div>
         <div className="text-right">
-          <dt className="text-sm text-muted-foreground">
-            {p.payment_method ? METHOD_LABELS[p.payment_method] : "Payé depuis"}
-          </dt>
+          <dt className="text-sm text-muted-foreground">Payé depuis</dt>
           <dd className="font-bold whitespace-nowrap tabular-nums">{formatPhone(booking.payer)}</dd>
         </div>
         {p.payment_reference && (
@@ -127,12 +127,15 @@ export function ValidateCard({ booking, now }: { booking: ToValidate; now: Date 
             Changer de bus
           </Button>
         ) : (
+          // Paiement automatique : valider à la main reste possible (argent reçu autrement),
+          // mais ce n'est plus l'action attendue.
           <Button
+            variant={auto ? "outline" : "primary"}
             className="min-w-0 flex-1"
             disabled={valider.isPending}
             onClick={() => valider.mutate(null)}
           >
-            {valider.isPending ? "Validation…" : "Valider"}
+            {valider.isPending ? "Validation…" : auto ? "Valider à la main" : "Valider"}
           </Button>
         )}
         <Button
@@ -183,7 +186,7 @@ export function ValidateCard({ booking, now }: { booking: ToValidate; now: Date 
                   setChoix(e.target.checked ? [...choix, x.id] : choix.filter((i) => i !== x.id))
                 }
               >
-                <strong>{x.full_name}</strong> · {formatMoneyShort(x.deposit_amount)}
+                <strong>{x.full_name}</strong> · {formatMoneyShort(x.price)}
               </Checkbox>
             ))}
             <ActionError error={valider.error} />

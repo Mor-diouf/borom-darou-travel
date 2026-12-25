@@ -1,16 +1,25 @@
 import { CircleCheckBig } from "lucide-react";
 import { useSearchParams } from "react-router";
 
-import { Empty, Loaded, PageHead } from "@/components/admin/parts";
+import { Empty, PageHead } from "@/components/admin/parts";
 import { ValidateCard } from "@/components/admin/validate-card";
+import { WaveAlertCard } from "@/components/admin/wave-alert";
+import { SectionTitle } from "@/components/ui/card";
+import { Loaded } from "@/components/ui/loaded";
 import { Tabs } from "@/components/ui/tabs";
-import { useToValidate } from "@/hooks/useAdmin";
+import { useToValidate, useWaveAlerts } from "@/hooks/useAdmin";
 import { useNow } from "@/hooks/useNow";
+import { useSettings } from "@/hooks/useSettings";
 import { formatMoneyShort } from "@/lib/domain/money";
 
-/** Première page de l'organisateur : les paiements à vérifier. */
+/**
+ * Première page de l'organisateur. En mode manuel : les paiements à vérifier. Quand
+ * Wave confirme tout seul : seulement les cas particuliers, et qui n'a pas encore payé.
+ */
 export function AValider() {
   const now = useNow();
+  const auto = useSettings().wave_auto;
+  const alertes = useWaveAlerts().data ?? [];
   const [params, setParams] = useSearchParams();
   const onglet = params.get("onglet") === "expirees" ? "expired" : "pending";
   const attente = useToValidate("pending");
@@ -21,13 +30,27 @@ export function AValider() {
   return (
     <>
       <PageHead title="À valider">
-        {total > 0 && (
-          <p className="text-muted-foreground">
-            À vérifier dans votre compte :{" "}
-            <strong className="whitespace-nowrap text-navy-900">{formatMoneyShort(total)}</strong>
-          </p>
+        {auto ? (
+          <p className="text-muted-foreground">Wave confirme les paiements tout seul.</p>
+        ) : (
+          total > 0 && (
+            <p className="text-muted-foreground">
+              À vérifier dans votre compte :{" "}
+              <strong className="whitespace-nowrap text-navy-900">{formatMoneyShort(total)}</strong>
+            </p>
+          )
         )}
       </PageHead>
+      {alertes.length > 0 && (
+        <section className="space-y-3">
+          <SectionTitle>Paiements reçus, à régler ({alertes.length})</SectionTitle>
+          <div className="grid gap-4 lg:grid-cols-2">
+            {alertes.map((a) => (
+              <WaveAlertCard key={a.id} alert={a} />
+            ))}
+          </div>
+        </section>
+      )}
       <Tabs
         label="Réservations"
         value={onglet}
@@ -44,7 +67,11 @@ export function AValider() {
           bookings.length === 0 ? (
             <Empty icon={<CircleCheckBig aria-hidden />}>
               <p className="font-semibold">
-                {onglet === "pending" ? "Tout est à jour." : "Aucune réservation expirée."}
+                {onglet === "expired"
+                  ? "Aucune réservation expirée."
+                  : auto
+                    ? "Personne n'est en train de payer."
+                    : "Tout est à jour."}
               </p>
               <p className="text-muted-foreground">
                 {onglet === "pending"

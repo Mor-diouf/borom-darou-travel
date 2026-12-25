@@ -21,12 +21,21 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <Accueil /> },
       {
+        path: "universites/:id",
+        lazy: async () => ({ Component: (await import("./pages/public/Universite")).Universite }),
+      },
+      {
         path: "voyages/:ref",
         lazy: async () => ({ Component: (await import("./pages/public/Voyage")).Voyage }),
       },
       {
         path: "reserver/:ref",
         lazy: async () => ({ Component: (await import("./pages/public/Reserver")).Reserver }),
+      },
+      {
+        // Retour de Wave pour une réservation faite dans l'application Android
+        path: "paiement/merci",
+        lazy: async () => ({ Component: (await import("./pages/public/Merci")).Merci }),
       },
       {
         path: "paiement/:id",
@@ -91,6 +100,11 @@ export const router = createBrowserRouter([
         path: "voyages",
         handle: { title: "Voyages" },
         lazy: async () => ({ Component: (await import("./pages/admin/Voyages")).Voyages }),
+      },
+      {
+        path: "lignes",
+        handle: { title: "Arrêts et tarifs", back: "/admin/voyages" },
+        lazy: async () => ({ Component: (await import("./pages/admin/Lignes")).Lignes }),
       },
       {
         path: "voyages/nouveau",

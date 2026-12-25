@@ -1,8 +1,9 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { Loaded, PageHead } from "@/components/admin/parts";
+import { PageHead } from "@/components/admin/parts";
 import { Button } from "@/components/ui/button";
+import { Loaded } from "@/components/ui/loaded";
 import { Notice } from "@/components/ui/notice";
 import { Tabs } from "@/components/ui/tabs";
 import { useAdmin } from "@/hooks/useAdmin";

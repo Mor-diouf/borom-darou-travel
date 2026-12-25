@@ -2,7 +2,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, use, useEffect, useState } from "react";
 
 import { toast } from "@/components/ui/toast";
-import type { AdminPassenger, AdminProfile, AdminTrip } from "@/lib/domain/admin-types";
+import type {
+  AdminPassenger,
+  AdminProfile,
+  AdminTrip,
+  Route,
+  University,
+  WaveAlert,
+} from "@/lib/domain/admin-types";
 import { toValidate } from "@/lib/domain/admin-view";
 import { isNative } from "@/lib/native";
 import { lire } from "@/lib/rpc";
@@ -123,6 +130,34 @@ export function useToValidate(statut: "pending" | "expired") {
       return toValidate(lignes);
     },
     refetchInterval: RELECTURE_MS,
+  });
+}
+
+/** Paiements reçus par Wave qui n'ont pas pu donner de billet. */
+export function useWaveAlerts() {
+  return useQuery({
+    queryKey: ["admin", "paiements-wave"],
+    queryFn: () => lire<WaveAlert[]>(supabase.from("admin_wave_alerts").select().order("paid_at")),
+    refetchInterval: RELECTURE_MS,
+  });
+}
+
+/**
+ * Universités et lignes. Relues à chaque ouverture de page, puis seulement après un
+ * enregistrement : une relecture ne doit pas effacer une saisie en cours.
+ */
+export function useAdminLines() {
+  return useQuery({
+    queryKey: ["admin", "lignes"],
+    queryFn: async () => {
+      const [universities, routes] = await Promise.all([
+        lire<University[]>(supabase.from("universities").select().order("position")),
+        lire<Route[]>(supabase.from("routes").select().order("position")),
+      ]);
+      return { universities, routes };
+    },
+    staleTime: Infinity,
+    gcTime: 0,
   });
 }
 

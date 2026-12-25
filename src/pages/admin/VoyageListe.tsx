@@ -3,15 +3,16 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useParams } from "react-router";
 
-import { ActionError, Loaded, PageHead } from "@/components/admin/parts";
+import { ActionError, PageHead } from "@/components/admin/parts";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/field";
+import { Loaded } from "@/components/ui/loaded";
 import { Notice } from "@/components/ui/notice";
 import { useAdminAction, useAdminTrips } from "@/hooks/useAdmin";
 import type { AdminPassenger, AdminTrip } from "@/lib/domain/admin-types";
 import { formatMoneyShort } from "@/lib/domain/money";
-import { terminusOf } from "@/lib/domain/public-types";
+import { routeLabel } from "@/lib/domain/public-types";
 import { formatLongDateTime } from "@/lib/domain/time";
 import { exporterExcel, listColumns, listRows } from "@/lib/export-passagers";
 import { isNative } from "@/lib/native";
@@ -27,7 +28,11 @@ export function VoyageListe() {
         const trip = trips.find((t) => t.id === id);
         if (!trip) return <Notice tone="warning">Ce voyage est introuvable.</Notice>;
         const freres = trips.filter(
-          (t) => !t.deleted_at && t.origin === trip.origin && t.departure_at === trip.departure_at,
+          (t) =>
+            !t.deleted_at &&
+            t.route_id === trip.route_id &&
+            t.direction === trip.direction &&
+            t.departure_at === trip.departure_at,
         );
         return <Feuilles trip={trip} freres={freres} />;
       }}
@@ -98,7 +103,7 @@ function Feuilles({ trip, freres }: { trip: AdminTrip; freres: AdminTrip[] }) {
               >
                 <div>
                   <h2 className="text-lg font-extrabold">
-                    {t.bus_label} · {t.origin} → {terminusOf(t.origin)}
+                    {t.bus_label} · {t.university} · {routeLabel(t.cities)}
                   </h2>
                   <p className="text-muted-foreground">
                     {formatLongDateTime(t.departure_at)} · {lignes.length}{" "}
@@ -134,8 +139,8 @@ function Feuilles({ trip, freres }: { trip: AdminTrip; freres: AdminTrip[] }) {
                 </div>
                 {montants && (
                   <p className="border-t-2 border-navy-900 pt-3 text-right font-bold">
-                    Reste à encaisser :{" "}
-                    {formatMoneyShort(lignes.reduce((n, l) => n + Number(l[8]), 0))}
+                    Payé : {formatMoneyShort(lignes.reduce((n, l) => n + Number(l[7]), 0))} · Reste
+                    à encaisser : {formatMoneyShort(lignes.reduce((n, l) => n + Number(l[8]), 0))}
                   </p>
                 )}
               </Card>

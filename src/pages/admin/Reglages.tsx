@@ -1,12 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { Camera, ChevronRight, ExternalLink, History } from "lucide-react";
+import { Camera, ChevronRight, ExternalLink, History, MapPin } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 
-import { ActionError, Loaded, PageHead } from "@/components/admin/parts";
+import { ActionError, PageHead } from "@/components/admin/parts";
+import { WaveAccount } from "@/components/admin/wave-account";
 import { Button } from "@/components/ui/button";
 import { Card, SectionTitle } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/field";
+import { Loaded } from "@/components/ui/loaded";
 import { Notice } from "@/components/ui/notice";
 import { useAdmin, useAdminAction } from "@/hooks/useAdmin";
 import { managerPhotoUrl } from "@/hooks/useSettings";
@@ -36,6 +38,16 @@ export function Reglages() {
           aria-label="Réglages"
           className="divide-y divide-[#e6eef6] overflow-hidden rounded-[20px] bg-white shadow-card"
         >
+          <Link to="/admin/lignes" className={ligne}>
+            <MapPin aria-hidden />
+            <span className="min-w-0 flex-1 leading-snug">
+              <strong className="block">Arrêts et tarifs</strong>
+              <span className="text-sm text-muted-foreground">
+                Universités, trajets, points d&apos;embarquement, prix
+              </span>
+            </span>
+            <ChevronRight aria-hidden />
+          </Link>
           {Object.entries(SECTIONS).map(([cle, s]) => (
             <Link key={cle} to={`/admin/reglages/${cle}`} className={ligne}>
               <span className="min-w-0 flex-1 leading-snug">
@@ -103,6 +115,7 @@ export function ReglagesSection() {
         {(reglages) => (
           <>
             {section === "responsable" && <Photo reglages={reglages} />}
+            {section === "paiement" && <WaveAccount auto={reglages.wave_auto} />}
             <Formulaire key={section} section={section} reglages={reglages} />
           </>
         )}

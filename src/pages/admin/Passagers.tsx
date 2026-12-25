@@ -1,8 +1,9 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useState } from "react";
 
-import { Loaded, PageHead } from "@/components/admin/parts";
+import { PageHead } from "@/components/admin/parts";
 import { PassengerList } from "@/components/admin/passenger-list";
+import { Loaded } from "@/components/ui/loaded";
 import type { AdminPassenger } from "@/lib/domain/admin-types";
 import { sansAccents } from "@/lib/domain/admin-view";
 import { lire } from "@/lib/rpc";

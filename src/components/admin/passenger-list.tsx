@@ -63,7 +63,7 @@ export function PassengerList({
                 </span>
                 <span className="flex shrink-0 flex-col items-end gap-1 text-sm">
                   <StatusPill status={p.status} short className="px-2.5 py-0.5" />
-                  {(p.status === "confirmed" || p.status === "boarded") && (
+                  {(p.status === "confirmed" || p.status === "boarded") && p.remaining > 0 && (
                     <span className="whitespace-nowrap text-muted-foreground">
                       reste {formatMoneyShort(p.remaining)}
                     </span>
