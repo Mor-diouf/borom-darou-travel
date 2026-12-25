@@ -127,6 +127,10 @@ describe("fonctions", () => {
     const paye = { p_payment_id: null, p_session_id: "x", p_amount: 1, p_transaction_id: "x" };
     await expectDenied(db.rpc(ANON, "system_wave_paid", paye));
     await expectDenied(db.rpc(owner, "system_wave_paid", paye));
+    // Les clés des notifications et les nouveaux codes : jamais pour le site.
+    await expectDenied(db.rpc(owner, "system_setup_push", { p_url: "https://x.test" }));
+    await expectDenied(db.rpc(ANON, "system_recover_code", { p_phone: "771234567", p_ip: "" }));
+    await expectDenied(db.rpc(ANON, "system_apply_code", { p_booking_ids: [], p_code: "x" }));
     expect(await db.rpc(SERVICE, "system_has_due_messages")).toBe(false);
   });
 

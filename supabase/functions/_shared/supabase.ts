@@ -10,6 +10,13 @@ export interface Env {
   WAVE_WEBHOOK_SECRET?: string;
   /** Adresse du site, sans « / » à la fin : https://… */
   SITE_URL?: string;
+  // WhatsApp automatique (facultatif)
+  WA_TOKEN?: string;
+  WA_PHONE_ID?: string;
+  WA_VERSION?: string;
+  WA_LANGUAGE?: string;
+  WA_CODE_TEMPLATE?: string;
+  WA_VALIDATION_TEMPLATE?: string;
 }
 
 /**
@@ -44,6 +51,26 @@ export async function requete<T>(env: Env, fetch: Fetch, chemin: string, corps?:
 /** Appelle une fonction SQL system_*. */
 export const rpc = <T>(env: Env, fetch: Fetch, nom: string, params: Record<string, unknown>) =>
   requete<T>(env, fetch, `rpc/${nom}`, params);
+
+/** Rôle du membre de l'équipe connecté sur le site, ou null. Vérifié auprès de Supabase. */
+export async function roleEquipe(
+  env: Env,
+  fetch: Fetch,
+  autorisation: string | null,
+): Promise<"owner" | "agent" | null> {
+  const compte = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, {
+    headers: { apikey: cleSecrete(env), Authorization: autorisation ?? "" },
+  });
+  if (!compte.ok) return null;
+  const { id } = (await compte.json()) as { id: string };
+  if (!UUID.test(id)) return null;
+  const roles = await requete<{ role: "owner" | "agent" }[]>(
+    env,
+    fetch,
+    `admins?select=role&user_id=eq.${id}&is_active=is.true`,
+  );
+  return roles[0]?.role ?? null;
+}
 
 /** Le site et l'application appellent ces fonctions depuis une autre adresse. */
 export const CORS = {

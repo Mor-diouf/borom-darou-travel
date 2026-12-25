@@ -48,6 +48,10 @@ export const ERROR_MESSAGES = {
     "Votre paiement est bien arrivé. L'organisateur termine votre réservation : ne payez pas une deuxième fois.",
   BDT_AMOUNT_MISMATCH: "Le montant payé ne correspond pas au montant de la réservation.",
 
+  // Notifications et WhatsApp
+  BDT_PUSH_UNAVAILABLE: "Les notifications ne répondent pas pour le moment. Réessayez plus tard.",
+  BDT_WHATSAPP_OFF: "L'envoi par WhatsApp n'est pas activé. Contactez l'organisateur.",
+
   // Voyages et lignes (administration)
   BDT_DEPARTURE_PAST: "La date de départ est déjà passée.",
   BDT_PAYMENT_LINK_REQUIRED:

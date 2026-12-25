@@ -44,6 +44,24 @@ const STUBS = `
   create function vault.create_secret(new_secret text, new_name text, new_description text)
     returns uuid language sql as $$
     insert into vault.secrets (secret, name, description) values ($1, $2, $3) returning id $$;
+  create function vault.update_secret(secret_id uuid, new_secret text) returns void language sql as $$
+    update vault.secrets set secret = $2 where id = $1 $$;
+  -- Temps réel, appels HTTP et tâches planifiées : on note seulement ce qui est demandé.
+  create schema realtime;
+  create table realtime.sent (id serial, payload jsonb, event text, topic text, private boolean);
+  create function realtime.send(payload jsonb, event text, topic text, private boolean default true)
+    returns void language sql as $$
+    insert into realtime.sent (payload, event, topic, private) values ($1, $2, $3, $4) $$;
+  create schema net;
+  create table net.calls (id bigserial, url text, body jsonb);
+  create function net.http_post(url text, body jsonb default '{}', params jsonb default '{}',
+    headers jsonb default '{}', timeout_milliseconds int default 5000) returns bigint language sql as $$
+    insert into net.calls (url, body) values ($1, $2) returning id $$;
+  create schema cron;
+  create table cron.job (jobname text unique, schedule text, command text);
+  create table cron.job_run_details (end_time timestamptz);
+  create function cron.schedule(job_name text, schedule text, command text) returns bigint language sql as $$
+    insert into cron.job values ($1, $2, $3); select 1::bigint $$;
   grant usage on schema public to anon, authenticated, service_role;
   alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
   alter default privileges in schema public grant all on functions to anon, authenticated, service_role;

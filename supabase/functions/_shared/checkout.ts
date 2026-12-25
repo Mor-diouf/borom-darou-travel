@@ -6,7 +6,7 @@
  *   tester    réglages de l'organisateur : les clés sont-elles bonnes ?
  * En cas de refus : { ok: false, code: "BDT_…" }, comme les fonctions passenger_*.
  */
-import { cleSecrete, CORS, json, requete, rpc, UUID, type Env } from "./supabase.ts";
+import { CORS, json, roleEquipe, rpc, UUID, type Env } from "./supabase.ts";
 import {
   checkKey,
   createSession,
@@ -94,21 +94,10 @@ async function verifier(env: Env, fetch: Fetch, session: string, booking: string
   return json({ ok: true, paid });
 }
 
-/** Réservé au responsable (owner) : son compte est vérifié auprès de Supabase. */
+/** Réservé au responsable (owner). */
 async function tester(env: Env, fetch: Fetch, autorisation: string | null) {
-  const compte = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, {
-    headers: { apikey: cleSecrete(env), Authorization: autorisation ?? "" },
-  });
-  if (!compte.ok) return refus("BDT_FORBIDDEN");
-  const { id } = (await compte.json()) as { id: string };
-  const roles = UUID.test(id)
-    ? await requete<{ role: string }[]>(
-        env,
-        fetch,
-        `admins?select=role&user_id=eq.${id}&is_active=is.true`,
-      )
-    : [];
-  if (roles[0]?.role !== "owner") return refus("BDT_OWNER_ONLY");
+  const role = await roleEquipe(env, fetch, autorisation);
+  if (role !== "owner") return refus(role ? "BDT_OWNER_ONLY" : "BDT_FORBIDDEN");
 
   const cle = env.WAVE_API_KEY
     ? await checkKey(env.WAVE_API_KEY, fetch).then(

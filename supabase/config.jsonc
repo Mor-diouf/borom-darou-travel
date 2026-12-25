@@ -461,6 +461,7 @@
   "functions": {
     "wave-checkout": { "verify_jwt": false },
     "wave-webhook": { "verify_jwt": false },
+    "notifications": { "verify_jwt": false },
   },
 
   "edge_runtime": {
