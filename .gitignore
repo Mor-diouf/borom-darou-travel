@@ -30,6 +30,8 @@ keystore.properties
 # Supabase (état local de la CLI)
 /supabase/.temp/
 /supabase/.branches/
+# Textes fabriqués par « npm run a-coller »
+/a-coller/
 
 # Vercel
 .vercel

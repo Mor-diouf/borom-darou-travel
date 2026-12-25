@@ -30,20 +30,21 @@ npm run dev                 # http://localhost:3000
 
 ## Commandes
 
-| Commande                                                | Rôle                                                                         |
-| ------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `npm run dev`                                           | Site en développement (projet Supabase de test)                              |
-| `npm run build` puis `npm run preview`                  | Version compilée, dans `dist/`                                               |
-| `npm run check`                                         | Types + lint + format + `npm test`                                           |
-| `npm test`                                              | Règles métier et fonctions SQL (en local, aucun réseau)                      |
-| `npm run test:db`                                       | Tests de la base, sur le projet Supabase **de test** (`.env.test`)           |
-| `npm run test:e2e`                                      | Tests dans un navigateur (première fois : `npx playwright install chromium`) |
-| `npm run typecheck` · `npm run lint` · `npm run format` | Contrôles séparés                                                            |
-| `npm run android:sync`                                  | Compile le site (test) et le copie dans le projet Android                    |
-| `npm run demo:creer` / `npm run demo:supprimer`         | Crée ou supprime deux départs « DÉMO- » sur le projet **de test**            |
-| `npm run functions:deploy`                              | Met en ligne les fonctions (Wave, notifications) du projet Supabase relié    |
-| `npm run db:push`                                       | Applique les nouvelles migrations au projet Supabase relié                   |
-| `npm run secrets`                                       | Génère des secrets aléatoires, à saisir dans Supabase                        |
+| Commande                                                | Rôle                                                                              |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `npm run dev`                                           | Site en développement (projet Supabase de test)                                   |
+| `npm run build` puis `npm run preview`                  | Version compilée, dans `dist/`                                                    |
+| `npm run check`                                         | Types + lint + format + `npm test`                                                |
+| `npm test`                                              | Règles métier et fonctions SQL (en local, aucun réseau)                           |
+| `npm run test:db`                                       | Tests de la base, sur le projet Supabase **de test** (`.env.test`)                |
+| `npm run test:e2e`                                      | Tests dans un navigateur (première fois : `npx playwright install chromium`)      |
+| `npm run typecheck` · `npm run lint` · `npm run format` | Contrôles séparés                                                                 |
+| `npm run android:sync`                                  | Compile le site (test) et le copie dans le projet Android                         |
+| `npm run demo:creer` / `npm run demo:supprimer`         | Crée ou supprime deux départs « DÉMO- » sur le projet **de test**                 |
+| `npm run functions:deploy`                              | Met en ligne les fonctions (Wave, notifications) du projet Supabase relié         |
+| `npm run a-coller -- 21 notifications`                  | Prépare les mêmes textes à coller sur le site de Supabase, sans ligne de commande |
+| `npm run db:push`                                       | Applique les nouvelles migrations au projet Supabase relié                        |
+| `npm run secrets`                                       | Génère des secrets aléatoires, à saisir dans Supabase                             |
 
 ## Organisation
 

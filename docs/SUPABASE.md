@@ -135,6 +135,18 @@ npm run functions:deploy
 
 Aucune clé à créer. La suite, avec l'activation sur chaque appareil et WhatsApp, est dans [NOTIFICATIONS.md](NOTIFICATIONS.md).
 
+### Sans la ligne de commande
+
+Si la commande répond « 403 … necessary privileges », elle est connectée à un autre compte. On peut tout coller sur le site de Supabase, ouvert avec le bon compte :
+
+```bash
+npm run a-coller -- 21 notifications
+```
+
+1. **La base d'abord** : *SQL Editor → New query*, coller `a-coller/base-21.sql`, *Run*. Un collage en double, dans le désordre ou dans un autre projet est refusé sans rien changer.
+2. **Puis la fonction** : *Edge Functions → Deploy a new function → Via Editor*. Nom : `notifications`, exactement. Remplacer tout le code par `a-coller/notifications.txt`, puis *Deploy function*.
+3. Dans les réglages de la fonction, **désactiver « Verify JWT »** : les étudiants n'ont pas de compte, la fonction vérifie elle-même qui l'appelle.
+
 ---
 
 ## Plans et coûts (rappel)
@@ -151,4 +163,5 @@ Aucune clé à créer. La suite, avec l'activation sur chaque appareil et WhatsA
 | `db push` : *password authentication failed* | mauvais mot de passe de base | *Project Settings → Database → Reset database password*, puis relancer `link` |
 | `db push` : *Remote migration versions not found in local migrations directory* | une migration a été modifiée ou supprimée après avoir été appliquée | ne jamais modifier une migration déjà appliquée : en écrire une nouvelle |
 | `npm run dev` affiche « Variables d'environnement à corriger » | `.env.local` incomplet | relancer `npm run check:env` et compléter |
+| `403` *Your account does not have the necessary privileges* | la commande est connectée à un autre compte | se déconnecter de supabase.com, ouvrir le bon compte, relancer `npx supabase login` ; ou étape 10, « Sans la ligne de commande » |
 | Projet en pause | 7 jours sans activité (plan gratuit) | tableau de bord → **Restore project** |
