@@ -56,7 +56,9 @@ export function closeSession(): void {
   const p_device_token = read<string>(KEYS.push);
   // Sans attendre la réponse : hors connexion, l'appareil est quand même vidé.
   if (p_session) {
-    void passengerRpc("passenger_logout", { p_session, p_device_token }).catch(() => undefined);
+    // L'appareil n'est envoyé que s'il était prévenu : sinon, il n'y a rien à couper.
+    const params = p_device_token ? { p_session, p_device_token } : { p_session };
+    void passengerRpc("passenger_logout", params).catch(() => undefined);
   }
   Object.values(KEYS).forEach((key) => write(key, null));
   if (p_device_token && !read(ADMIN_PUSH)) void unsubscribePush().catch(() => undefined);

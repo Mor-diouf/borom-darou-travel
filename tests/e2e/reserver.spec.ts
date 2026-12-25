@@ -250,6 +250,8 @@ test("« Mes billets » s'ouvre avec le numéro et le code", async ({ page }) =>
   // « Se déconnecter » ne laisse rien sur l'appareil.
   await page.getByRole("button", { name: "Se déconnecter" }).click();
   await expect(page.getByLabel("Code de réservation")).toBeVisible();
+  const [, sortie] = faux.appels.find(([f]) => f === "passenger_logout")!;
+  expect(Object.keys(sortie as object)).toEqual(["p_session"]);
   expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
 });
 
