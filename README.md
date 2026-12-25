@@ -32,7 +32,7 @@ npm run dev                 # http://localhost:3000
 
 | Commande                                                | Rôle                                                                              |
 | ------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `npm run dev`                                           | Site en développement (projet Supabase de test)                                   |
+| `npm run dev`                                           | Site en développement (base de `.env.local`)                                      |
 | `npm run build` puis `npm run preview`                  | Version compilée, dans `dist/`                                                    |
 | `npm run check`                                         | Types + lint + format + `npm test`                                                |
 | `npm test`                                              | Règles métier et fonctions SQL (en local, aucun réseau)                           |
@@ -43,6 +43,7 @@ npm run dev                 # http://localhost:3000
 | `npm run demo:creer` / `npm run demo:supprimer`         | Crée ou supprime deux départs « DÉMO- » sur le projet **de test**                 |
 | `npm run functions:deploy`                              | Met en ligne les fonctions (Wave, notifications) du projet Supabase relié         |
 | `npm run a-coller -- 21 notifications`                  | Prépare les mêmes textes à coller sur le site de Supabase, sans ligne de commande |
+| `npm run a-coller -- sauvegarde.json`                   | Prépare la remise de données perdues ([SAUVEGARDES](docs/SAUVEGARDES.md))         |
 | `npm run db:push`                                       | Applique les nouvelles migrations au projet Supabase relié                        |
 | `npm run secrets`                                       | Génère des secrets aléatoires, à saisir dans Supabase                             |
 
@@ -82,9 +83,9 @@ L'ancienne application Next.js reste consultable : `git show avant-vite:chemin/d
 
 - Les migrations sont **écrites à la main** dans `supabase/migrations/`. Le modèle est décrit dans [ARCHITECTURE, V1.4](docs/ARCHITECTURE.md#v14-schéma-de-la-base).
 - Une migration déjà appliquée **ne se modifie plus** : on en ajoute une nouvelle.
-- `supabase db reset --remote` **efface toute la base** : jamais sur la production.
+- `supabase db reset --remote` **efface toute la base** : ne jamais la lancer.
 - Toutes les écritures passent par des fonctions SQL contrôlées ; la RLS est active sur toutes les tables.
-- Ordre : projet **de test**, vérification (`npm run test:db`), puis **production**.
+- La base en ligne `boromdaroutravel` est **la vraie base** : `npm test`, sauvegarde, puis seulement la mise à jour. Les tests en ligne refusent de tourner dessus.
 
 ---
 
@@ -95,14 +96,13 @@ L'ancienne application Next.js reste consultable : `git show avant-vite:chemin/d
 | **Vercel**   | Plan « Hobby » **réservé à un usage non commercial** (conditions d'utilisation de Vercel).      | **Vercel Pro est obligatoire** dès que le site encaisse des réservations payantes.     |
 | **Supabase** | Un projet **sans activité pendant 7 jours est mis en pause**. Pas de sauvegarde téléchargeable. | **Supabase Pro recommandé** : pas de mise en pause, sauvegardes quotidiennes, support. |
 
-- **Maintien en activité** (phase 7) : une tâche quotidienne GitHub Actions interroge la base de production. Elle évite la mise en pause sur le plan gratuit et signale une panne.
-- Le projet Supabase **de test** peut rester gratuit : s'il est mis en pause, il se réactive d'un clic dans le tableau de bord.
-- **Sauvegardes** : sur le plan gratuit, faire un export `pg_dump` hebdomadaire (procédure détaillée en Phase 7).
-- Région Supabase : **eu-west-3 (Paris)** pour la production.
+- **Surveillance** : une tâche quotidienne GitHub Actions interroge la base et le site. Elle évite la mise en pause sur le plan gratuit et signale une panne par e-mail.
+- **Sauvegardes** : chaque semaine, dans Réglages → Sauvegarde ([SAUVEGARDES](docs/SAUVEGARDES.md)).
+- Région Supabase : **eu-west-1 (Irlande)**.
 
 ## Sécurité
 
 - Aucun secret dans le code ni dans Git : tous les fichiers `.env…` sont ignorés.
 - Tout ce qui commence par `VITE_` est **public**. Les secrets (Wave, WhatsApp, Firebase) vont dans Supabase.
-- La clé secrète Supabase de **production** ne va ni sur l'ordinateur, ni dans Vercel. La construction du site s'arrête si on la met par erreur à la place de la clé publique.
+- La clé secrète de la vraie base ne va ni sur l'ordinateur, ni dans Vercel. La construction du site s'arrête si on la met par erreur à la place de la clé publique.
 - Les fichiers exportés de l'ancien site (noms, téléphones, codes) vont dans `imports/`, ignoré par Git, et sont supprimés après l'import.

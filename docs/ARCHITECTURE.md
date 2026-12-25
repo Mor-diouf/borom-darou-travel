@@ -302,7 +302,8 @@ Les 15 anciennes migrations décrivaient surtout ce que l'on supprimait. Elles o
 --- phase 6 ---
 0021_notifications      signal booking:<id>, pg_cron, pg_net, clés d'envoi, code par WhatsApp
 --- phase 7 ---
-0022_import             reprise des anciennes données
+0022_sauvegarde         admin_backup (Réglages → Sauvegarde) et restauration
+0023_import             reprise des anciennes données, si besoin
 ```
 
 Le vrai nom d'un fichier commence par une date (`20261224100003_voyages.sql`) : Supabase les applique dans cet ordre.
@@ -593,7 +594,7 @@ Aucun message ne contient de nom, de téléphone ni de code : une notification s
 | `bdt-expirations` : un message par réservation expirée, une seule fois | `pg_cron`, SQL seul | chaque minute |
 | `bdt-envois` : réveille la fonction **seulement si** la file n'est pas vide | `pg_cron` et `pg_net` | chaque minute, 3 essais |
 | `bdt-menage` : compteurs, sessions expirées, vieux messages | `pg_cron`, SQL seul | chaque nuit à 3 h 15 |
-| Garder Supabase actif (phase 7) | GitHub Actions, une lecture de `get_public_settings` | une fois par jour |
+| Vérifier que la base, les notifications et le site répondent ; garder Supabase actif | GitHub Actions (`veille.yml`) | une fois par jour |
 
 Si `pg_cron` s'arrête, les places se libèrent quand même : seul le message d'expiration serait en retard.
 
@@ -639,11 +640,12 @@ La tâche quotidienne passe chez **GitHub Actions** car le site Vercel n'a plus 
 | Base, dans chaque voyage | lien de paiement (Wave), saisi par l'organisateur |
 | Vault (lu par la base) | sel de limitation de débit, adresse de la fonction « notifications » et ses clés d'envoi (créées toutes seules) |
 | Secrets Supabase (Edge Functions) | `WAVE_API_KEY`, `WAVE_WEBHOOK_SECRET`, `SITE_URL` ; facultatifs : `WA_TOKEN`, `WA_PHONE_ID`, `WA_VERSION`, `WA_CODE_TEMPLATE`, `WA_VALIDATION_TEMPLATE`, `WA_LANGUAGE` ; en phase 7 : `FIREBASE_SERVICE_ACCOUNT` |
-| `.env.local` (ordinateur, projet de test) | les variables publiques seulement |
+| `.env.local` (ordinateur) | les variables publiques seulement |
 | `.env.test` (ordinateur, projet de test) | les variables publiques + clé `service_role` de **test** + `SUPABASE_TEST_PROJECT_REF` |
 
 - **Vercel** : site statique, `vercel.json` réécrit les routes vers `index.html` et redirige les anciens liens. La région `cdg1` n'a plus d'effet, puisqu'aucun code ne s'exécute chez Vercel. **Vercel Pro reste obligatoire** pour un usage commercial.
-- **Supabase** : `eu-west-3` (Paris) pour la production. Le projet de **test** est en `eu-west-1` (Irlande) : sans conséquence. Le plan gratuit met le projet en pause après 7 jours d'inactivité ; **Pro recommandé** en production.
+- **Supabase** : la base `boromdaroutravel` (`eu-west-1`, Irlande) servait aux essais. Elle est **la vraie base depuis le 25 décembre 2026**, sur décision de l'organisateur ; ce choix remplace les « deux projets » du §14.1 bis. Une base de tests se crée seulement si besoin. Garde-fou : `VRAIE_BASE` dans `env-schema.ts`, que les tests en ligne et les voyages de démonstration refusent. Le plan gratuit met le projet en pause après 7 jours d'inactivité ; **Pro recommandé**.
+- **Sauvegardes** : le plan gratuit n'en fait pas, et la ligne de commande demande un accès que l'organisateur n'a pas toujours. Le responsable télécharge donc lui-même un fichier (`admin_backup`, noté au journal). `private.restore_backup` remet ce qui manque sans écraser le reste. Mode d'emploi : `docs/SAUVEGARDES.md`.
 - **Play Store** : 25 $ une fois, compte au nom de l'organisateur.
 
 ## V1.12 Tests
@@ -752,7 +754,7 @@ Arrêt à la fin de chaque phase : résumé, points à vérifier, commandes à l
 | 4. Pages publiques | accueil et contact de l'organisateur, voyage, réservation et paiement Wave, Mes billets, information, conditions, guide. Présentation refaite (`DESIGN.md` §6) |
 | 5. Admin | **terminée.** même présentation que les pages étudiant ; connexion, À valider (en attente et expirées), voyages, passagers, réglages, journal, export |
 | 6. Notifications et scan | **terminée pour le site.** Signal en direct, notifications de l'équipe et des étudiants, expiration, WhatsApp, code perdu, scan, billet en image, site lisible sans réseau |
-| 7. Livraison | APK signé avec ses notifications (Firebase) et l'enregistrement du billet, Vercel, import, sauvegardes, maintien en activité |
+| 7. Livraison | APK signé avec ses notifications (Firebase) et l'enregistrement du billet, Vercel, import, sauvegardes, maintien en activité. **Fait** : mise en ligne sur Vercel, vraie base, sauvegardes, surveillance |
 
 ## V1.15 Ce qui reste valable de l'ancien plan
 
@@ -761,7 +763,7 @@ Arrêt à la fin de chaque phase : résumé, points à vérifier, commandes à l
 | §4.5 itinéraires, §4.6 voyages (sauf sièges et échéances), §12 journal, §15.1 export, §15.3 bascule | **Valable** |
 | §7.1 à 7.3 droits, RLS, Storage | **Valable**, sauf que `passenger_*` est désormais ouvert à `anon` |
 | §8.2 format et hachage du code | **Valable** ; la session par cookie est remplacée par un jeton |
-| §14.1 bis deux projets en ligne, sans Docker | **Valable** |
+| §14.1 bis deux projets en ligne, sans Docker | Remplacé par V1.11 : une vraie base, et une base de tests seulement si besoin |
 | §16 correction des bugs | **Valable** pour l'objectif ; les solutions liées aux sièges, au solde et à Next.js sont sans objet |
 | §1, 2, 3, 5, 6, 9, 10, 11, 13, 17, 18, 19 | **Remplacés** par la v1 définitive |
 
