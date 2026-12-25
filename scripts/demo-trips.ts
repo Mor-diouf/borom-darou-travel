@@ -4,8 +4,8 @@
  *   npm run demo:creer      → crée 2 départs publiés « DÉMO-… » (aller et retour)
  *   npm run demo:supprimer  → supprime les départs « DÉMO-… » et leurs réservations
  *
- * Utilise .env.test. Refuse de tourner si l'adresse ne correspond pas à
- * SUPABASE_TEST_PROJECT_REF : jamais en production.
+ * Utilise .env.test. Refuse de tourner sur la vraie base (VRAIE_BASE), ou si l'adresse
+ * ne correspond pas à SUPABASE_TEST_PROJECT_REF.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
