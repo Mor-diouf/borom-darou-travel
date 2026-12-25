@@ -2,7 +2,7 @@
  * Fausses réponses de Supabase pour les tests navigateur : le parcours complet se
  * teste sans rien écrire dans la base, et toujours avec les mêmes données.
  */
-import type { Page } from "@playwright/test";
+import type { Page, WebSocketRoute } from "@playwright/test";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const HEURE = 3_600_000;
@@ -18,6 +18,9 @@ export const CODE = "7K2M-9P4Q";
 export const LIEN = "https://paiement.test/lien-wave";
 export const PAGE_WAVE = "https://paiement.test/session-au-montant-exact";
 export const RESERVATION = id(90);
+/** Clé publique d'essai des notifications (65 octets, exemple de la norme RFC 8291). */
+export const CLE_PUSH =
+  "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8";
 
 const VILLES = [
   "Dakar",
@@ -215,12 +218,17 @@ export interface Faux {
   auto: boolean;
   /** Mode automatique : Wave a reçu l'argent. */
   paye: boolean;
+  /** Vrai : les codes partent aussi par WhatsApp. */
+  whatsapp: boolean;
+  /** Signal en direct de la base : cette réservation a changé. */
+  signaler: (bookingId: string) => void;
   /** Appels reçus : [nom de la fonction, paramètres]. */
   appels: [string, Record<string, never>][];
 }
 
 /** Branche les fausses réponses. L'objet renvoyé se modifie pendant le test. */
 export async function fauxSupabase(page: Page): Promise<Faux> {
+  const canaux = new Map<string, WebSocketRoute>();
   const faux: Faux = {
     trips: [ALLER, VERS_KOLDA, PLEIN, RETOUR],
     bookings: [],
@@ -228,8 +236,30 @@ export async function fauxSupabase(page: Page): Promise<Faux> {
     sessionFinie: false,
     auto: false,
     paye: false,
+    whatsapp: false,
+    signaler: (id) =>
+      canaux
+        .get(`realtime:booking:${id}`)
+        ?.send(
+          JSON.stringify([
+            null,
+            null,
+            `realtime:booking:${id}`,
+            "broadcast",
+            { type: "broadcast", event: "change", payload: {} },
+          ]),
+        ),
     appels: [],
   };
+  // Messages en direct (Realtime) : chaque message est [_, numéro, canal, événement, données].
+  await page.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) => {
+    ws.onMessage((message) => {
+      const [entree, numero, canal, evenement] = JSON.parse(`${message}`) as string[];
+      if (evenement === "phx_join") canaux.set(canal!, ws);
+      if (evenement === "phx_leave") canaux.delete(canal!);
+      ws.send(JSON.stringify([entree, numero, canal, "phx_reply", { status: "ok", response: {} }]));
+    });
+  });
   await page.route("**/rest/v1/rpc/*", async (route) => {
     const fonction = route.request().url().split("/rpc/")[1]!.split("?")[0]!;
     const p = (route.request().postDataJSON() ?? {}) as Record<string, never>;
@@ -238,6 +268,7 @@ export async function fauxSupabase(page: Page): Promise<Faux> {
       get_public_settings: () => ({
         contact_phone: "770000001",
         wave_auto: faux.auto,
+        whatsapp_enabled: faux.whatsapp,
         manager_first_name: "Prénom",
         manager_last_name: "Nom",
         manager_role: "Responsable",
@@ -288,6 +319,7 @@ export async function fauxSupabase(page: Page): Promise<Faux> {
         return { ok: true };
       },
       passenger_logout: () => ({ ok: true }),
+      passenger_register_device: () => ({ ok: true }),
     };
     await route.fulfill({ json: reponses[fonction]?.() ?? null });
   });
@@ -302,6 +334,16 @@ export async function fauxSupabase(page: Page): Promise<Faux> {
       tester: { ok: true, cle: "ok", webhook: true, site: true },
     };
     await route.fulfill({ json: reponses[p.action!] });
+  });
+  // La fonction en ligne des notifications et de WhatsApp
+  await page.route("**/functions/v1/notifications", async (route) => {
+    const p = (route.request().postDataJSON() ?? {}) as Record<string, never>;
+    faux.appels.push(["notifications", p]);
+    const reponses: Record<string, object> = {
+      cle: { ok: true, cle: CLE_PUSH },
+      whatsapp: { ok: true, secrets: true, accepte: true },
+    };
+    await route.fulfill({ json: reponses[p.action!] ?? { ok: true } });
   });
   // La page de paiement est remplacée par une page vide.
   await page

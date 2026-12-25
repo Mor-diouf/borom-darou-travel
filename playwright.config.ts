@@ -17,6 +17,9 @@ export default defineConfig({
     locale: "fr-FR",
     timezoneId: "Africa/Dakar",
     trace: "on-first-retry",
+    // Le travail en arrière-plan (public/sw.js) garde des fichiers d'un test à l'autre :
+    // il n'est permis que dans les tests qui le contrôlent.
+    serviceWorkers: "block",
     // Navigateur installé par « npx playwright install chromium »
     channel: "chromium",
   },
