@@ -104,6 +104,8 @@ export async function fauxAdmin(page: Page, role = "owner") {
     alertes: [] as object[],
     versionLigne: 1,
     lien: LIEN as string | null,
+    /** Dates des sauvegardes déjà téléchargées. */
+    sauvegardes: [] as string[],
   };
   await page.route("**/auth/v1/token*", (route) =>
     route.fulfill({
@@ -153,7 +155,7 @@ export async function fauxAdmin(page: Page, role = "owner") {
           notice_hours: 12,
         },
       ],
-      admin_journal: [],
+      admin_journal: etat.sauvegardes.map((at) => ({ at })),
     };
     const lignes = tables[url.pathname.split("/").pop()!] ?? [];
     return route.fulfill({
@@ -170,6 +172,11 @@ export async function fauxAdmin(page: Page, role = "owner") {
     if (fonction === "admin_save_route") {
       etat.versionLigne++;
       return route.fulfill({ json: { id: LIGNE.id, trips: 2 } });
+    }
+    if (fonction === "admin_backup") {
+      etat.sauvegardes = [new Date().toISOString()];
+      const tables = { passengers: [{ full_name: NOM }] };
+      return route.fulfill({ json: { version: 1, at: etat.sauvegardes[0], tables } });
     }
     if (fonction === "admin_check_ticket") return route.fulfill({ json: etat.billet });
     if (fonction === "admin_handle_wave_payment") etat.alertes = [];

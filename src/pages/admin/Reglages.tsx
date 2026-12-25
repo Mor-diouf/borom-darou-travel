@@ -1,5 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
-import { Bell, Camera, ChevronRight, ExternalLink, History, MapPin } from "lucide-react";
+import {
+  Bell,
+  Camera,
+  ChevronRight,
+  ExternalLink,
+  HardDriveDownload,
+  History,
+  MapPin,
+} from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 
@@ -57,6 +65,12 @@ export function Reglages() {
             {Object.entries(SECTIONS).map(([cle, s]) => (
               <Ligne key={cle} to={`/admin/reglages/${cle}`} title={s.title} text={s.text} />
             ))}
+            <Ligne
+              to="/admin/reglages/sauvegarde"
+              icon={<HardDriveDownload aria-hidden />}
+              title="Sauvegarde"
+              text="Garder une copie de toutes les données"
+            />
             <Ligne
               to="/admin/reglages/journal"
               icon={<History aria-hidden />}

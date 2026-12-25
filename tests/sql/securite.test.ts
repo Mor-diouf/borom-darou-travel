@@ -142,7 +142,7 @@ describe("fonctions", () => {
        from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'admin\\_%'
        order by 1`,
     );
-    expect(fonctions).toHaveLength(22);
+    expect(fonctions).toHaveLength(23);
     for (const f of fonctions) {
       const appel = `select public.${f.nom}(${f.types.map((t) => `null::${t}`).join(", ")})`;
       await expectDenied(db.as(ANON, appel));
@@ -166,6 +166,7 @@ describe("fonctions", () => {
       ["admin_record_refund", { p_passenger_id: id, p_amount: 1 }],
       ["admin_void_validation", { p_booking_id: id }],
       ["admin_update_settings", { p_payload: {} }],
+      ["admin_backup", {}],
     ];
     for (const [nom, args] of reservees) {
       await expectRefused(db.rpc(agent, nom, args), "BDT_OWNER_ONLY");

@@ -1,15 +1,17 @@
 import { CircleCheckBig } from "lucide-react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 import { Empty, PageHead } from "@/components/admin/parts";
 import { ValidateCard } from "@/components/admin/validate-card";
 import { WaveAlertCard } from "@/components/admin/wave-alert";
 import { SectionTitle } from "@/components/ui/card";
 import { Loaded } from "@/components/ui/loaded";
+import { Notice } from "@/components/ui/notice";
 import { Tabs } from "@/components/ui/tabs";
-import { useToValidate, useWaveAlerts } from "@/hooks/useAdmin";
+import { useLastBackup, useToValidate, useWaveAlerts } from "@/hooks/useAdmin";
 import { useNow } from "@/hooks/useNow";
 import { useSettings } from "@/hooks/useSettings";
+import { needsBackup } from "@/lib/domain/backup";
 import { formatMoneyShort } from "@/lib/domain/money";
 
 /**
@@ -24,6 +26,7 @@ export function AValider() {
   const onglet = params.get("onglet") === "expirees" ? "expired" : "pending";
   const attente = useToValidate("pending");
   const expirees = useToValidate("expired");
+  const sauvegarde = useLastBackup().data;
   const query = onglet === "expired" ? expirees : attente;
   const total = attente.data?.reduce((n, b) => n + b.amount, 0) ?? 0;
 
@@ -88,6 +91,15 @@ export function AValider() {
           )
         }
       </Loaded>
+      {sauvegarde !== undefined && needsBackup(sauvegarde, now) && (
+        <Notice tone="info">
+          Pensez à{" "}
+          <Link to="/admin/reglages/sauvegarde" className="font-bold underline">
+            télécharger une sauvegarde
+          </Link>
+          , une fois par semaine.
+        </Notice>
+      )}
     </>
   );
 }

@@ -158,6 +158,11 @@ export const router = createBrowserRouter([
         }),
       },
       {
+        path: "reglages/sauvegarde",
+        handle: { title: "Sauvegarde", back: "/admin/reglages" },
+        lazy: async () => ({ Component: (await import("./pages/admin/Sauvegarde")).Sauvegarde }),
+      },
+      {
         path: "reglages/:section",
         handle: { title: "Réglages", back: "/admin/reglages" },
         lazy: async () => ({ Component: (await import("./pages/admin/Reglages")).ReglagesSection }),

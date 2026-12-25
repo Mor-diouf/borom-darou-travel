@@ -6,12 +6,12 @@
  *
  *   21             la mise à jour n° 21 de la base → a-coller/base-21.sql
  *   notifications  la fonction en ligne, en un seul fichier → a-coller/notifications.txt
+ *   sauvegarde.json  un fichier de Réglages → Sauvegarde, pour remettre les données
+ *                    perdues → a-coller/restauration.sql (docs/SAUVEGARDES.md)
  *
  * Le dossier a-coller/ n'est pas dans Git : le vrai code reste dans supabase/.
  */
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-
-import { build } from "vite";
 
 const MIGRATIONS = "supabase/migrations/";
 
@@ -50,8 +50,15 @@ select 'Mise à jour ${numero} installée' as resultat;
 `;
 }
 
+/** Remet les lignes absentes de la base, sans toucher aux autres. */
+function restauration(chemin) {
+  const contenu = JSON.stringify(JSON.parse(readFileSync(chemin, "utf8")));
+  return `select private.restore_backup($sauvegarde$${contenu}$sauvegarde$::jsonb) as lignes_remises;\n`;
+}
+
 /** La fonction et tout ce qu'elle utilise, réunis dans un seul fichier. */
 async function fonction(nom) {
+  const { build } = await import("vite");
   const { output } = await build({
     configFile: false,
     logLevel: "warn",
@@ -74,7 +81,9 @@ mkdirSync("a-coller", { recursive: true });
 for (const d of demandes) {
   const [fichier, texte] = /^\d+$/.test(d)
     ? [`a-coller/base-${d}.sql`, base(d)]
-    : [`a-coller/${d}.txt`, await fonction(d)];
+    : d.endsWith(".json")
+      ? ["a-coller/restauration.sql", restauration(d)]
+      : [`a-coller/${d}.txt`, await fonction(d)];
   writeFileSync(fichier, texte);
   console.log(`${fichier} (${texte.split("\n").length} lignes)`);
 }

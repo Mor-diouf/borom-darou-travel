@@ -170,6 +170,26 @@ export function useAdminSettings() {
   });
 }
 
+/** Date de la dernière sauvegarde téléchargée, lue dans le journal ; null : aucune. */
+export function useLastBackup() {
+  const { isOwner } = useAdmin();
+  return useQuery({
+    queryKey: ["admin", "sauvegarde"],
+    enabled: isOwner,
+    queryFn: async () => {
+      const lignes = await lire<{ at: string }[]>(
+        supabase
+          .from("admin_journal")
+          .select("at")
+          .eq("action", "Sauvegarde téléchargée")
+          .order("at", { ascending: false })
+          .limit(1),
+      );
+      return lignes[0]?.at ?? null;
+    },
+  });
+}
+
 /** Tous les voyages, corbeille comprise ; les plus proches en premier. */
 export function useAdminTrips() {
   return useQuery({
