@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { TicketFile } from "@/components/tickets/ticket-file";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Field, Input, Select } from "@/components/ui/field";
@@ -9,7 +10,8 @@ import { Notice } from "@/components/ui/notice";
 import { Sheet } from "@/components/ui/sheet";
 import { StatusPill } from "@/components/ui/status-pill";
 import { CANCELLATION_FEE } from "@/content/conditions";
-import { useAdmin, useAdminAction } from "@/hooks/useAdmin";
+import { useAdmin, useAdminAction, useAdminTrips } from "@/hooks/useAdmin";
+import { useNow } from "@/hooks/useNow";
 import type { AdminPassenger } from "@/lib/domain/admin-types";
 import { formatPhone, normalizePhone } from "@/lib/domain/identity";
 import { formatMoneyShort } from "@/lib/domain/money";
@@ -18,7 +20,7 @@ import {
   type PublicBoardingPoint,
   type PublicStop,
 } from "@/lib/domain/public-types";
-import { formatShortDateTime } from "@/lib/domain/time";
+import { formatShortDateTime, HOUR_MS } from "@/lib/domain/time";
 import {
   boardingPoints,
   dropoffPoints,
@@ -26,6 +28,7 @@ import {
   withStop,
   type WizardRow,
 } from "@/lib/domain/wizard";
+import { isNative } from "@/lib/native";
 import { adminRpc, lire } from "@/lib/rpc";
 import { supabase } from "@/lib/supabase";
 
@@ -33,9 +36,11 @@ import { AmountReceived } from "./amount-received";
 import { ReasonForm, TransferForm } from "./forms";
 import { ActionError, CallButtons } from "./parts";
 
-type Vue = "fiche" | "corriger" | "transferer" | "refuser" | "annuler" | "rembourser" | "retirer";
+type Vue =
+  "fiche" | "billet" | "corriger" | "transferer" | "refuser" | "annuler" | "rembourser" | "retirer";
 const TITRES: Record<Vue, string> = {
   fiche: "Fiche du passager",
+  billet: "Envoyer le billet",
   corriger: "Corriger la fiche",
   transferer: "Changer de bus",
   refuser: "Refuser la réservation",
@@ -70,6 +75,7 @@ export function PassengerSheet({ id, onClose }: { id: string; onClose: () => voi
                   <p className="font-bold wrap-anywhere">
                     {p.full_name} · {p.bus_label}
                   </p>
+                  {vue === "billet" && <Billet p={p} />}
                   {vue === "corriger" && <Corriger p={p} onDone={retour} />}
                   {vue === "transferer" && <TransferForm passengers={[p]} onDone={retour} />}
                   {vue === "rembourser" && <Rembourser p={p} onDone={retour} />}
@@ -146,6 +152,13 @@ function Fiche({ p, setVue }: { p: AdminPassenger; setVue: (v: Vue) => void }) {
       }),
     { message: "Passager validé" },
   );
+  // Billet illisible : la montée se note aussi ici, à 24 h du départ au plus.
+  const now = useNow();
+  const jourDuDepart = Math.abs(new Date(p.departure_at).getTime() - now.getTime()) < 24 * HOUR_MS;
+  const embarquer = useAdminAction(
+    () => adminRpc("admin_board_passenger", { p_passenger_id: p.id }),
+    { message: `${p.full_name} : à bord` },
+  );
   const code = useAdminAction(() =>
     adminRpc<{ code: string }>("admin_rotate_booking_code", { p_booking_id: p.booking_id }),
   );
@@ -191,7 +204,7 @@ function Fiche({ p, setVue }: { p: AdminPassenger; setVue: (v: Vue) => void }) {
             </div>
           ))}
       </dl>
-      <ActionError error={valider.error ?? code.error} />
+      <ActionError error={valider.error ?? embarquer.error ?? code.error} />
       {code.data && (
         <Notice tone="success" title="Nouveau code, affiché une seule fois">
           <p className="text-2xl font-extrabold tracking-widest">{code.data.code}</p>
@@ -207,6 +220,20 @@ function Fiche({ p, setVue }: { p: AdminPassenger; setVue: (v: Vue) => void }) {
               Valider ce passager
             </Button>
           </div>
+        )}
+        {valide && jourDuDepart && (
+          <Button
+            className="sm:col-span-2"
+            disabled={embarquer.isPending}
+            onClick={() => embarquer.mutate()}
+          >
+            Noter la montée dans le bus
+          </Button>
+        )}
+        {valide && !isNative && (
+          <Button variant="outline" className="sm:col-span-2" onClick={() => setVue("billet")}>
+            Envoyer le billet
+          </Button>
         )}
         {actif && (
           <>
@@ -243,6 +270,22 @@ function Fiche({ p, setVue }: { p: AdminPassenger; setVue: (v: Vue) => void }) {
         )}
       </div>
     </>
+  );
+}
+
+/** Le même billet que chez l'étudiant ; l'heure et les villes viennent du voyage. */
+function Billet({ p }: { p: AdminPassenger }) {
+  return (
+    <Loaded query={useAdminTrips()}>
+      {(trips) => {
+        const trip = trips.find((t) => t.id === p.trip_id);
+        return trip ? (
+          <TicketFile ticket={{ ...p, trip }} />
+        ) : (
+          <Notice tone="warning">Ce voyage est introuvable.</Notice>
+        );
+      }}
+    </Loaded>
   );
 }
 

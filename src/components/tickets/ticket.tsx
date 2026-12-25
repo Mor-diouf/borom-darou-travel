@@ -1,32 +1,26 @@
-import { CircleCheck, Maximize2 } from "lucide-react";
+import { CircleCheck, Download, Maximize2 } from "lucide-react";
 import { useState } from "react";
 
 import { RouteLine, TripBand } from "@/components/trips/trip-parts";
+import { Button } from "@/components/ui/button";
 import { Perforation } from "@/components/ui/card";
 import { Notice } from "@/components/ui/notice";
 import { Sheet } from "@/components/ui/sheet";
 import type { MyPassenger } from "@/lib/domain/booking-types";
 import { ticketToken } from "@/lib/domain/codes";
-import { formatPhone } from "@/lib/domain/identity";
 import { formatMoneyShort } from "@/lib/domain/money";
-import { formatClock, formatDay, formatTime } from "@/lib/domain/time";
+import { ticketBalance, ticketFacts, ticketRoute } from "@/lib/domain/ticket";
+import { formatDay, formatTime } from "@/lib/domain/time";
+import { isNative } from "@/lib/native";
 
 import { QrCode } from "./qr-code";
+import { TicketFile } from "./ticket-file";
 
 /** Billet électronique d'un passager validé. Le talon porte le QR et le montant payé. */
 export function Ticket({ passenger: p }: { passenger: MyPassenger }) {
   const [grand, setGrand] = useState(false);
-  const aller = p.trip.direction === "to_campus";
+  const [fichier, setFichier] = useState(false);
   const jeton = ticketToken(p.id);
-  const infos = [
-    { label: "Embarquement", value: formatClock(p.trip.boarding_time) },
-    { label: "Départ", value: formatTime(p.trip.departure_at) },
-    { label: "Point d'embarquement", value: p.boarding_point, large: true },
-    ...(p.dropoff_point
-      ? [{ label: "Point de descente", value: p.dropoff_point, large: true }]
-      : []),
-    { label: "Téléphone", value: formatPhone(p.phone) },
-  ];
   return (
     <article
       aria-label={`Billet de ${p.full_name}`}
@@ -48,15 +42,11 @@ export function Ticket({ passenger: p }: { passenger: MyPassenger }) {
           </span>
         </div>
         <p>
-          <RouteLine
-            from={aller ? p.stop : p.trip.cities[0]!}
-            to={aller ? p.trip.cities.at(-1)! : p.stop}
-            className="text-lg"
-          />
+          <RouteLine {...ticketRoute(p)} className="text-lg" />
         </p>
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-          {infos.map(({ label, value, large }) => (
-            <div key={label} className={large ? "col-span-2" : undefined}>
+          {ticketFacts(p).map(({ label, value, wide }) => (
+            <div key={label} className={wide ? "col-span-2" : undefined}>
               <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
               <dd className="leading-tight font-bold tabular-nums">{value}</dd>
             </div>
@@ -84,14 +74,21 @@ export function Ticket({ passenger: p }: { passenger: MyPassenger }) {
           <p className="mt-1 text-2xl font-extrabold tracking-tight whitespace-nowrap">
             {formatMoneyShort(p.paid_amount)}
           </p>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {/* Après un acompte, ou si le tarif a changé depuis (autre arrêt, autre bus) */}
-            {p.remaining > 0
-              ? `Reste à payer à l'organisateur le jour du départ : ${formatMoneyShort(p.remaining)}`
-              : "Rien d'autre à payer le jour du départ."}
-          </p>
+          <p className="mt-2 text-sm text-muted-foreground">{ticketBalance(p)}</p>
         </div>
       </div>
+      {/* Dans l'application Android, l'enregistrement demande une extension : phase 7 */}
+      {!isNative && !p.trip.deleted && (
+        <div className="px-5 pb-5 md:px-6">
+          <Button variant="outline" block onClick={() => setFichier(true)}>
+            <Download aria-hidden /> Enregistrer ou envoyer
+          </Button>
+        </div>
+      )}
+
+      <Sheet open={fichier} onClose={() => setFichier(false)} title="Garder ou envoyer le billet">
+        {fichier && <TicketFile ticket={p} />}
+      </Sheet>
 
       <Sheet open={grand} onClose={() => setGrand(false)} title="À présenter à l'embarquement">
         <div className="flex flex-col items-center gap-3 text-center">

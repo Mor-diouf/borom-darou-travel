@@ -1,4 +1,4 @@
-/** Petits gestes du navigateur : copier, tirer un identifiant. */
+/** Petits gestes du navigateur : copier, enregistrer un fichier, tirer un identifiant. */
 
 /** Copie un texte. Renvoie false si le navigateur refuse. */
 export async function copyText(text: string): Promise<boolean> {
@@ -17,6 +17,16 @@ export async function copyText(text: string): Promise<boolean> {
     zone.remove();
     return ok;
   }
+}
+
+/** Enregistre un fichier dans les téléchargements de l'appareil. */
+export function saveFile(fichier: File): void {
+  const lien = document.createElement("a");
+  lien.href = URL.createObjectURL(fichier);
+  lien.download = fichier.name;
+  lien.click();
+  // Laisse au navigateur le temps de le copier.
+  setTimeout(() => URL.revokeObjectURL(lien.href), 60_000);
 }
 
 /** Identifiant unique (crypto.randomUUID n'existe pas sur une page en http). */
