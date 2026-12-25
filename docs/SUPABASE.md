@@ -16,7 +16,7 @@ Deux projets, totalement séparés :
 ## Étape 1 — Créer un compte et une organisation
 
 1. Aller sur <https://supabase.com/dashboard> et se connecter (avec GitHub ou une adresse e-mail).
-2. Si Supabase le demande, créer une **organisation** : nom `BOROM DAROU TRAVEL`, type « Personal », plan **Free**.
+2. Si Supabase le demande, créer une **organisation** : nom `BROM DAROU TRAVEL`, type « Personal », plan **Free**.
 
 ## Étape 2 — Créer le projet de TEST
 
@@ -53,7 +53,7 @@ Dans le projet `borom-darou-travel-test` :
    ```
    ⚠ Tout ce qui commence par `VITE_` est **visible par les visiteurs du site**. N'y mettre aucun secret.
 
-   Le lien de paiement (Wave) n'est pas une variable : il se saisit dans chaque caravane.
+   Le paiement Wave n'est pas une variable du site : ses clés vont dans les secrets de Supabase ([WAVE.md](WAVE.md)).
 2. Copier `.env.local` en `.env.test` et **ajouter** deux lignes :
    ```ini
    SUPABASE_SERVICE_ROLE_KEY=sb_secret_…          # clé secrète du projet de TEST
@@ -98,7 +98,7 @@ Avec un compte connecté par `login`, la CLI utilise un rôle temporaire : le mo
 | Rôle | Peut faire |
 |---|---|
 | `owner` | tout |
-| `agent` | valider, refuser, transférer, corriger une fiche, donner un nouveau code, scanner. Ni annulation, ni remboursement, ni voyages, ni réglages. |
+| `agent` | valider, régler un paiement signalé, refuser, transférer, corriger une fiche, donner un nouveau code, scanner. Ni annulation, ni remboursement, ni voyages, ni réglages. |
 
 ## Étape 7 — Créer le projet de PRODUCTION
 
@@ -122,6 +122,10 @@ Pour la production, noter seulement le *Project ref*. L'adresse et la clé **pub
 npm run check:env                 # vérifie .env.local
 npm run check:env -- .env.test    # vérifie .env.test et le garde-fou
 ```
+
+## Étape 9 — Relier le compte Wave
+
+Facultatif au début : sans cela, l'organisateur valide chaque paiement à la main. La marche à suivre est dans [WAVE.md](WAVE.md). À faire dans le projet de **production**, avec sa propre adresse de webhook.
 
 ---
 

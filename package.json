@@ -24,6 +24,7 @@
     "check:env": "tsx scripts/check-env.ts",
     "secrets": "node scripts/generate-secrets.mjs",
     "db:push": "supabase db push --remote",
+    "functions:deploy": "supabase functions deploy --use-api",
     "demo:creer": "tsx scripts/demo-trips.ts creer",
     "demo:supprimer": "tsx scripts/demo-trips.ts supprimer",
     "android:sync": "vite build --mode development && cap sync android"

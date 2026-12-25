@@ -1,12 +1,111 @@
-# Architecture — BOROM DAROU TRAVEL / UASZ
+# Architecture — BROM DAROU TRAVEL / CARAVANE ETUDIANTES
 
-> **La partie qui fait foi est la « [v1 définitive](#v1-définitive) » ci-dessous** (24 décembre 2026) : React + Vite + Supabase + Capacitor, acompte unique validé par l'organisateur, sans choix de place ni liste d'attente.
-> Les sections 1 à 19 qui suivent décrivent l'ancien plan (Next.js, sièges, solde). Elles sont gardées pour mémoire ; [V1.15](#v115-ce-qui-reste-valable-de-lancien-plan) indique lesquelles restent valables. En cas de contradiction, la v1 définitive l'emporte.
-> Documents liés : [AUDIT.md](AUDIT.md) (ancienne version) et [DESIGN.md](DESIGN.md) (identité visuelle).
+> **Ordre de lecture : la [V2](#v2--caravanes-par-université) l'emporte, puis la [v1 définitive](#v1-définitive)** pour tout ce que la V2 ne change pas : React + Vite + Supabase + Capacitor.
+> Les sections 1 à 19 qui suivent décrivent l'ancien plan (Next.js, sièges, solde). Elles sont gardées pour mémoire ; [V1.15](#v115-ce-qui-reste-valable-de-lancien-plan) indique lesquelles restent valables. En cas de contradiction, la partie la plus récente l'emporte.
+> Documents liés : [WAVE.md](WAVE.md) (paiement), [AUDIT.md](AUDIT.md) (ancienne version) et [DESIGN.md](DESIGN.md) (identité visuelle).
+
+---
+
+# V2 — Caravanes par université
+
+Décidée le 25 décembre 2026. Elle remplace, dans la v1 ci-dessous, tout ce qui concerne l'**acompte**, les **deux villes de départ**, le **modèle d'itinéraire** et le **numéro de place**. Le reste de la v1 (sécurité, session, journal, notifications, application Android) est inchangé.
+
+## V2.1 L'essentiel
+
+- **Nom** : « BROM DAROU TRAVEL / CARAVANE ETUDIANTES » (`brand_name` et `brand_suffix`, modifiables dans les réglages). L'identifiant Android `sn.boromdaroutravel.app` ne change pas : c'est une clé technique.
+- **On réserve par université** : Ziguinchor (UASZ) et Kolda (UASZ/K) sont ouvertes, Bambey (UABD) et Thiès (UIDT) sont affichées « indisponibles ». L'organisateur les ouvre d'une case à cocher.
+- **Chaque université a ses lignes**, dans les deux sens : Dakar – Mbour, Saint-Louis – Louga, Louga, Touba, Thiès – Bambey.
+- **Plusieurs bus peuvent partir à la même heure** : le même nom de bus n'est refusé que pour la même ligne, le même sens et la même heure.
+- **Paiement intégral par Wave**, sans acompte ni choix de place. Wave confirme et le billet part tout seul. Tant que le compte Wave Business n'est pas relié, l'organisateur valide à la main.
+- **Arrêts, tarifs et points d'embarquement se modifient par ligne**, pas par caravane : un seul enregistrement met à jour toutes les caravanes à venir, dans les deux sens.
+
+## V2.2 Base (migrations 0016 à 0020)
+
+| Table | Contenu |
+|---|---|
+| `universities` | nom, sigle, ville, `is_open`, lieux de rendez-vous au retour (`campus_points`) |
+| `routes` | une ligne : villes, heures d'embarquement habituelles, et `stops` en JSON, dans l'ordre de l'aller : `[{ name, fare, points: [{ name, fare }] }]` |
+| `trips` | `route_id` et `direction` (`to_campus` / `from_campus`) remplacent `origin` |
+| `boarding_points` | `fare` facultatif : vide, c'est le tarif de l'arrêt |
+| `passengers` | `dropoff_point_id` : au retour, le lieu précis où l'on descend. `price` est le montant à payer |
+| `wave_payments` | une ligne par page de paiement demandée à Wave ; `problem` si le billet n'a pas pu être émis |
+
+Supprimés : `route_templates` et ses deux tables, `deposit_amount`, `seat_no`, `payment_method`, les numéros Orange Money et Mixx.
+
+**De la ligne au voyage.** `private.apply_route` recopie la ligne dans le voyage, à sa création puis à chaque modification de la ligne. Les arrêts et les points sont retrouvés par leur nom :
+
+- aller : l'ordre de la ligne ; on **monte** à un point de l'arrêt, on descend à l'université ;
+- retour : l'ordre inversé ; on monte au rendez-vous de l'université, on **descend** à un point de l'arrêt ;
+- un arrêt à 0 F n'est pas proposé aux étudiants ; une caravane sans aucun tarif ne peut pas être publiée ;
+- un arrêt ou un point supprimé qui figure sur un billet reste sur ce billet, mais n'est plus proposé ;
+- les réservations existantes gardent leur prix.
+
+## V2.3 Paiement
+
+| | Automatique (`wave_auto`) | Manuel |
+|---|---|---|
+| Page de paiement | créée au montant exact | lien Wave de la caravane, montant à saisir |
+| Places gardées | 30 min, prolongées tant que la page est payable, au plus 1 h après la réservation | `booking_expiry_hours` (4 h) |
+| Validation | par Wave | par l'organisateur |
+| Lien Wave de la caravane | inutile | obligatoire pour publier |
+
+```
+« Payer avec Wave » ─► wave-checkout (payer) ─► system_wave_prepare ─► API Wave ─► page de paiement
+                                                                                        │
+      billets ◄─ system_wave_paid ◄─┬─ wave-webhook (message signé de Wave) ◄───────────┤
+                                    └─ wave-checkout (verifier) ◄─ retour de l'étudiant ┘
+```
+
+Règles à ne pas casser :
+
+1. La clé Wave n'est lue que par les Edge Functions. Les fonctions `system_wave_*` sont réservées à la clé secrète.
+2. Un message de Wave n'est cru que si sa signature est bonne et date de moins de 5 minutes.
+3. Le montant payé est comparé au montant dû. Jamais de billet pour un montant différent.
+4. L'argent reçu est toujours enregistré. Sans billet possible, il apparaît dans la vue `admin_wave_alerts`, donc en haut de « À valider ».
+5. `system_wave_paid` peut être appelée plusieurs fois pour le même paiement : seule la première compte.
+6. Un étudiant dont le paiement est « à régler » ne peut pas rouvrir une page de paiement.
+
+`supabase/functions/_shared/` contient tout le code. Il ne dépend pas de Deno, donc les tests l'exécutent tel quel avec un faux Wave. Mise en service pas à pas : [WAVE.md](WAVE.md).
+
+## V2.4 Écrans
+
+| Adresse | Contenu |
+|---|---|
+| `/` | les universités |
+| `/universites/:id?sens=aller\|retour` | départs par ligne, dans un sens |
+| `/voyages/:id`, `/reserver/:id` | arrêts, points et tarifs ; un passager choisit son arrêt puis son point |
+| `/paiement/:id` | code de réservation, puis paiement ; `?retour=ok\|echec` au retour de Wave |
+| `/paiement/merci` | retour de Wave quand la réservation vient de l'application Android |
+| `/admin` | en automatique : paiements à régler et réservations pas encore payées ; en manuel : paiements à vérifier |
+| `/admin/voyages` | caravanes rangées par université, corbeille |
+| `/admin/lignes?ligne=…` | « Arrêts et tarifs » : lignes, arrêts, points, prix, ouverture d'une université |
+| `/admin/reglages/paiement` | relier le compte Wave, tester la connexion |
+
+Après une réservation, l'étudiant arrive sur `/paiement/:id` au lieu d'être envoyé directement chez Wave : son **code de réservation** s'affiche là, une seule fois.
+
+## V2.5 Tests ajoutés
+
+| Fichier | Contenu |
+|---|---|
+| `sql/wave` | du clic au billet avec un faux Wave : signature, double message, montant différent, paiement tardif, bus rempli, annulation |
+| `sql/voyages`, `sql/lecture-publique` | lignes, points, tarifs par point, inversion au retour, même heure sur deux lignes |
+| `unit/admin`, `unit/wizard`, `unit/deadlines` | formulaire d'une ligne, tarif d'un passager, durée de garde |
+| `e2e/accueil`, `e2e/reserver`, `e2e/admin` | choix de l'université, paiement automatique et manuel, « Arrêts et tarifs », liaison du compte Wave |
+
+## V2.6 À confirmer avec l'organisateur
+
+| # | Question | En attendant |
+|---|---|---|
+| 1 | Tarifs des neuf nouvelles lignes | 0 F : à renseigner avant de publier |
+| 2 | Annulation définitive après paiement | 1 500 F retenus par personne, comme dans la première version (`CANCELLATION_FEE`) |
+| 3 | Rendez-vous au retour, à Kolda | « Université de Kolda » |
+| 4 | Sigle de l'université de Bambey | « UABD », comme demandé |
 
 ---
 
 # v1 définitive
+
+> L'acompte, les deux villes de départ, le modèle d'itinéraire et le numéro de place décrits ici sont remplacés par la [V2](#v2--caravanes-par-université).
 
 | | |
 |---|---|
@@ -513,7 +612,7 @@ La tâche quotidienne passe chez **GitHub Actions** car le site Vercel n'a plus 
 | Front (`VITE_…`, publics) | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_SITE_URL` |
 | Base, dans chaque voyage | lien de paiement (Wave), saisi par l'organisateur |
 | Vault (lu par la base) | sel de limitation de débit, adresse des Edge Functions, secret partagé |
-| Secrets Supabase (Edge Functions) | secret partagé, `FIREBASE_SERVICE_ACCOUNT`, `WA_TOKEN`, `WA_PHONE_ID`, `WA_VERSION`, `WA_CODE_TEMPLATE`, `WA_VALIDATION_TEMPLATE`, `WA_LANGUAGE` |
+| Secrets Supabase (Edge Functions) | `WAVE_API_KEY`, `WAVE_WEBHOOK_SECRET`, `SITE_URL` ; en phase 6 : secret partagé, `FIREBASE_SERVICE_ACCOUNT`, `WA_TOKEN`, `WA_PHONE_ID`, `WA_VERSION`, `WA_CODE_TEMPLATE`, `WA_VALIDATION_TEMPLATE`, `WA_LANGUAGE` |
 | `.env.local` (ordinateur, projet de test) | les variables publiques seulement |
 | `.env.test` (ordinateur, projet de test) | les variables publiques + clé `service_role` de **test** + `SUPABASE_TEST_PROJECT_REF` |
 

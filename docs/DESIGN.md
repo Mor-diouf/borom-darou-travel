@@ -1,7 +1,8 @@
-# Identité visuelle — BOROM DAROU TRAVEL / UASZ
+# Identité visuelle — BROM DAROU TRAVEL / CARAVANE ETUDIANTES
 
 > Phase 0. Ce document relève l'identité visuelle actuelle (`app/globals.css`, `app/advantages.module.css`, `public/`) et fixe ce que la nouvelle version doit reprendre et améliorer.
 > Objectif : **même esprit** (marine + orange, vagues, cartes blanches arrondies, billet à bande orange), rendu plus propre, plus lisible et plus léger sur mobile.
+> **V2** : le nom s'écrit sur deux lignes (« BROM DAROU **TRAVEL** », puis « CARAVANE ETUDIANTES » plus petit). Le logo « BD Travel » ne change pas. Le plan des sièges et le compte à rebours ne servent plus. Une université fermée est une carte en pointillés, sans lien.
 
 ---
 

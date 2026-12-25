@@ -1,15 +1,16 @@
-# BOROM DAROU TRAVEL · UASZ
+# BROM DAROU TRAVEL / CARAVANE ETUDIANTES
 
-Réservation de places pour les **caravanes étudiantes** entre l'Université Assane Seck de Ziguinchor (UASZ) et Dakar : départs, acompte par Wave / Orange Money / Mixx, billets QR, et un espace pour l'organisateur. Un seul code pour le **site** et l'**application Android**.
+Réservation de places dans les **caravanes étudiantes**, par université (Ziguinchor et Kolda ; Bambey et Thiès à venir) : trajets aller et retour, paiement intégral par Wave, billets QR, et un espace pour l'organisateur. Un seul code pour le **site** et l'**application Android**.
 
-**React 19 · Vite · TypeScript · Tailwind CSS · Supabase · Capacitor.** Il n'y a pas de serveur à nous : le site appelle directement les fonctions SQL de Supabase, qui font tous les contrôles.
+**React 19 · Vite · TypeScript · Tailwind CSS · Supabase · Capacitor.** Il n'y a pas de serveur à nous : le site appelle directement les fonctions SQL de Supabase, qui font tous les contrôles. Seul le paiement passe par deux petites fonctions en ligne, qui parlent à Wave.
 
-> **Avancement : phases 1 à 5 sur 7 terminées** (mise en place, base de données, fonctions, pages de l'étudiant, administration). Suite dans [ARCHITECTURE, V1.14](docs/ARCHITECTURE.md#v114-phases).
+> **Avancement : phases 1 à 5 sur 7 terminées, puis la [V2](docs/ARCHITECTURE.md#v2--caravanes-par-université)** (universités, lignes, paiement intégral, Wave automatique). Suite dans [ARCHITECTURE, V1.14](docs/ARCHITECTURE.md#v114-phases).
 
 | Document                                     | Contenu                                                       |
 | -------------------------------------------- | ------------------------------------------------------------- |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architecture, base de données, sécurité, parcours, phases     |
 | [docs/SUPABASE.md](docs/SUPABASE.md)         | **Créer les projets Supabase, pas à pas**                     |
+| [docs/WAVE.md](docs/WAVE.md)                 | **Relier le compte Wave : les billets partent tout seuls**    |
 | [docs/DESIGN.md](docs/DESIGN.md)             | Identité visuelle : couleurs, typographie, composants         |
 | [docs/AUDIT.md](docs/AUDIT.md)               | Analyse de l'ancienne version : fonctionnalités, règles, bugs |
 | [docs/IMPORT.md](docs/IMPORT.md)             | Reprendre les données de l'ancien site                        |
@@ -39,6 +40,7 @@ npm run dev                 # http://localhost:3000
 | `npm run typecheck` · `npm run lint` · `npm run format` | Contrôles séparés                                                            |
 | `npm run android:sync`                                  | Compile le site (test) et le copie dans le projet Android                    |
 | `npm run demo:creer` / `npm run demo:supprimer`         | Crée ou supprime deux départs « DÉMO- » sur le projet **de test**            |
+| `npm run functions:deploy`                              | Met en ligne les fonctions de paiement du projet Supabase relié              |
 | `npm run db:push`                                       | Applique les nouvelles migrations au projet Supabase relié                   |
 | `npm run secrets`                                       | Génère des secrets aléatoires, à saisir dans Supabase                        |
 
@@ -61,6 +63,7 @@ src/
     env.ts           variables publiques
     native.ts        réglages propres à l'application Android
 supabase/migrations/ schéma et fonctions SQL
+supabase/functions/  paiement Wave : ouvrir une page, recevoir la confirmation
 android/             projet Android généré par Capacitor
 tests/               unit (règles), sql (fonctions SQL), db (en ligne), e2e (navigateur)
 scripts/             outils
@@ -97,6 +100,6 @@ L'ancienne application Next.js reste consultable : `git show avant-vite:chemin/d
 ## Sécurité
 
 - Aucun secret dans le code ni dans Git : tous les fichiers `.env…` sont ignorés.
-- Tout ce qui commence par `VITE_` est **public**. Les secrets (WhatsApp, Firebase) vont dans Supabase.
+- Tout ce qui commence par `VITE_` est **public**. Les secrets (Wave, WhatsApp, Firebase) vont dans Supabase.
 - La clé secrète Supabase de **production** ne va ni sur l'ordinateur, ni dans Vercel. La construction du site s'arrête si on la met par erreur à la place de la clé publique.
 - Les fichiers exportés de l'ancien site (noms, téléphones, codes) vont dans `imports/`, ignoré par Git, et sont supprimés après l'import.
