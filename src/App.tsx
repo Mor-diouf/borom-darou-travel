@@ -131,6 +131,11 @@ export const router = createBrowserRouter([
         lazy: async () => ({ Component: (await import("./pages/admin/VoyageListe")).VoyageListe }),
       },
       {
+        path: "scanner",
+        handle: { title: "Scanner les billets" },
+        lazy: async () => ({ Component: (await import("./pages/admin/Scanner")).Scanner }),
+      },
+      {
         path: "passagers",
         handle: { title: "Passagers" },
         lazy: async () => ({ Component: (await import("./pages/admin/Passagers")).Passagers }),

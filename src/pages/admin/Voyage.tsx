@@ -1,4 +1,4 @@
-import { Copy, FileSpreadsheet, MapPin, Pencil, Search } from "lucide-react";
+import { Copy, FileSpreadsheet, MapPin, Pencil, ScanQrCode, Search } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
@@ -162,6 +162,11 @@ function Actions({
         <ButtonLink variant="outline" to={`/admin/voyages/${trip.id}/liste`}>
           <FileSpreadsheet aria-hidden /> Liste et Excel
         </ButtonLink>
+        {etat !== "deleted" && trip.is_published && (
+          <ButtonLink variant="outline" to={`/admin/scanner?voyage=${trip.id}`}>
+            <ScanQrCode aria-hidden /> Scanner les billets
+          </ButtonLink>
+        )}
         {isOwner && etat !== "deleted" && trip.is_published && (
           <Button
             variant="ghost"

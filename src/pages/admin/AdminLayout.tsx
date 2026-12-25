@@ -5,6 +5,7 @@ import {
   CircleCheckBig,
   ExternalLink,
   LogOut,
+  ScanQrCode,
   Settings,
   Users,
 } from "lucide-react";
@@ -45,6 +46,7 @@ export interface AdminHandle {
 const MENU = [
   { to: "/admin", label: "À valider", icon: CircleCheckBig },
   { to: "/admin/voyages", label: "Voyages", icon: BusFront },
+  { to: "/admin/scanner", label: "Scanner", icon: ScanQrCode },
   { to: "/admin/passagers", label: "Passagers", icon: Users },
   { to: "/admin/reglages", label: "Réglages", icon: Settings },
 ];
@@ -236,7 +238,7 @@ function Cadre({ profil, onQuit }: { profil: AdminProfile; onQuit: () => void })
         aria-label="Administration (mobile)"
         className="fixed inset-x-0 bottom-0 z-40 border-t-[3px] border-orange-450 bg-navy-900 pb-(--safe-bottom) md:hidden print:hidden"
       >
-        <ul className="grid grid-cols-4">
+        <ul className="grid grid-cols-5">
           {MENU.map(({ to, label, icon: Icon }) => (
             <li key={to}>
               <Link
