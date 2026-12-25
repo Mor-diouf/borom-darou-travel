@@ -105,17 +105,17 @@ describe("message à l'organisateur (17)", () => {
       {
         channel: "push",
         kind: "new_booking",
-        body: "Nouvelle réservation · 2 passagers · 3 000 F · Bus 1 · 2 janvier",
+        body: "Nouvelle réservation · 2 passagers · 16 000 F · Bus 1 · UASZ · 2 janvier",
       },
     ]);
   });
 });
 
 describe("réponse", () => {
-  it("renvoie le code, l'acompte du groupe et le lien de paiement de CETTE caravane", async () => {
+  it("renvoie le code, le total du groupe et le lien de paiement de CETTE caravane", async () => {
     const t = await db.trip({ paymentUrl: "https://example.com/bus-a" });
     const r = await db.reserveOk(t, groupe(5, tel()));
-    expect(r).toMatchObject({ deposit_total: 7500, payment_url: "https://example.com/bus-a" });
+    expect(r).toMatchObject({ total: 5 * 8000, payment_url: "https://example.com/bus-a" });
     expect(r.code).toMatch(/^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/);
     expect(r.session).toMatch(/^[0-9a-f]{64}$/);
     const { payment_url } = await db.reserveOk(await db.trip(), groupe(1, tel()));
@@ -159,8 +159,8 @@ describe("réponse", () => {
 
 describe("contrôles", () => {
   it("refuse une demande incomplète ou truquée", async () => {
-    const t = await db.trip({ origin: "Dakar" });
-    const autre = await db.trip({ origin: "Dakar" });
+    const t = await db.trip({ direction: "to_campus" });
+    const autre = await db.trip({ direction: "to_campus" });
     const tester = async (extra: Record<string, unknown>, taille = 1) =>
       (await db.reserve(t, groupe(taille, tel()), extra)) as { code?: string };
     const fiche = await db.rpc<PublicTripDetail>(ANON, "get_public_trip", {
@@ -200,6 +200,11 @@ describe("contrôles", () => {
         passager({ boarding_point_id: pointDakar }),
         "BDT_INVALID_BOARDING_POINT",
       ],
+      [
+        "point de descente à l'aller",
+        passager({ dropoff_point_id: pointDakar }),
+        "BDT_INVALID_BOARDING_POINT",
+      ],
       ["tarif non numérique", passager({ fare: "gratuit" }), "BDT_INVALID_INPUT"],
     ];
     for (const [nom, extra, code, taille] of cas) {
@@ -220,12 +225,17 @@ describe("contrôles", () => {
     );
   });
 
-  it("depuis Dakar : le point choisi doit appartenir à l'arrêt", async () => {
-    const t = await db.trip({ origin: "Dakar" });
+  it("aller : on monte au point choisi, à son tarif", async () => {
+    const t = await db.trip({ direction: "to_campus" });
+    await db.query(
+      `update public.boarding_points set fare = 7500 where trip_id = $1 and name = 'Diamniadio'`,
+      [t],
+    );
     const r = await db.reserveOk(t, [
       { nom: "Awa Diop", tel: tel(), arret: "Dakar", point: "Sédiment" },
       { nom: "Modou Fall", tel: tel(), arret: "Mbour", point: "Pamecas" },
       { nom: "Fatou Sow", tel: tel(), arret: "Fatick" },
+      { nom: "Ali Ba", tel: tel(), arret: "Dakar", point: "Diamniadio" },
     ]);
     const points = await db.query<{ boarding_point: string; price: number }>(
       `select boarding_point, price from public.admin_passengers where booking_id = $1
@@ -236,7 +246,44 @@ describe("contrôles", () => {
       { boarding_point: "Sédiment", price: 8500 },
       { boarding_point: "Pamecas", price: 8500 },
       { boarding_point: "Fatick", price: 8000 },
+      { boarding_point: "Diamniadio", price: 7500 },
     ]);
+    expect(r.total).toBe(8500 + 8500 + 8000 + 7500);
+  });
+
+  it("retour : on descend à un lieu précis, obligatoire si l'arrêt en a", async () => {
+    const t = await db.trip();
+    const r = await db.reserveOk(t, [
+      { nom: "Awa Diop", tel: tel(), arret: "Dakar", point: "Sédiment" },
+      { nom: "Modou Fall", tel: tel() },
+    ]);
+    expect(
+      await db.query(
+        `select boarding_point, dropoff_point from public.admin_passengers where booking_id = $1
+         order by created_at`,
+        [r.booking_id],
+      ),
+    ).toEqual([
+      { boarding_point: "ENTRE-PAVILLON ABC", dropoff_point: "Sédiment" },
+      { boarding_point: "ENTRE-PAVILLON ABC", dropoff_point: null },
+    ]);
+
+    const fiche = await db.rpc<PublicTripDetail>(ANON, "get_public_trip", { p_trip_ref: t });
+    const p_payload = reservePayload(fiche, [{ nom: "Ali Ba", tel: tel(), arret: "Dakar" }]);
+    const avec = (o: object) => ({
+      p_payload: { ...p_payload, passengers: [{ ...p_payload.passengers[0], ...o }] },
+    });
+    expect(await db.rpc(ANON, "passenger_reserve", avec({ dropoff_point_id: null }))).toEqual(
+      refus("BDT_INVALID_BOARDING_POINT"),
+    );
+    // On monte à l'université, pas à Dakar.
+    expect(
+      await db.rpc(
+        ANON,
+        "passenger_reserve",
+        avec({ boarding_point_id: p_payload.passengers[0]!.dropoff_point_id }),
+      ),
+    ).toEqual(refus("BDT_INVALID_BOARDING_POINT"));
   });
 
   it("voyage fermé, en brouillon ou à la corbeille", async () => {
@@ -273,7 +320,7 @@ describe("quota et doublons, tous bus du même départ confondus", () => {
     const r = await db.reserveOk(a, [{ nom: "Awa Diop", tel: t }]);
     const encore = () => db.reserve(b, [{ nom: "  AWA   diop ", tel: t }]);
     expect(await encore()).toEqual(refus("BDT_DUPLICATE_PASSENGER"));
-    // Un autre départ, lui, est permis.
+    // Un autre départ, lui, est permis, même à la même heure sur une autre ligne.
     await db.reserveOk(await db.trip({ inHours: 100 }), [{ nom: "Awa Diop", tel: t }]);
     // Expirée : elle ne compte plus.
     await db.expire(r.booking_id);

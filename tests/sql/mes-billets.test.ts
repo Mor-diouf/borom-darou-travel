@@ -120,17 +120,17 @@ describe("lecture", () => {
       stop: "Kaolack",
       boarding_point: "ENTRE-PAVILLON ABC",
       price: 8000,
-      deposit_amount: 1500,
+      dropoff_point: null,
       paid_amount: 0,
-      remaining: 6500,
-      trip: { payment_url: PAYMENT_URL, deleted: false, origin: "Ziguinchor" },
+      remaining: 8000,
+      trip: { payment_url: PAYMENT_URL, deleted: false, cities: ["Ziguinchor", "Mbour", "Dakar"] },
     });
     await db.rpc(agent, "admin_validate", { p_booking_id: r.booking_id });
     const [apres] = await fiches(r.session);
     expect(apres!.passengers[0]).toMatchObject({
       status: "confirmed",
-      paid_amount: 1500,
-      remaining: 6500,
+      paid_amount: 8000,
+      remaining: 0,
       trip: { payment_url: null },
     });
   });
@@ -162,7 +162,6 @@ describe("indices de paiement", () => {
     appel("update_payment_info", {
       p_session: session,
       p_booking_id: booking,
-      p_method: "wave",
       p_payer_phone: "781234567",
       p_reference: "REF-1",
       ...o,
@@ -186,7 +185,7 @@ describe("indices de paiement", () => {
       { payment_reference: "REF-1", reference_reused: true },
       { payment_reference: "ref-1", reference_reused: true },
     ]);
-    await noter(b.session, b.booking_id, { p_method: null, p_payer_phone: " ", p_reference: "" });
+    await noter(b.session, b.booking_id, { p_payer_phone: " ", p_reference: "" });
     expect(await lire()).toEqual([
       { payment_reference: "REF-1", reference_reused: false },
       { payment_reference: null, reference_reused: false },
@@ -249,7 +248,6 @@ describe("« Annuler ma demande »", () => {
         await appel("update_payment_info", {
           p_session: a.session,
           p_booking_id: b.booking_id,
-          p_method: "wave",
           p_payer_phone: null,
           p_reference: null,
         }),

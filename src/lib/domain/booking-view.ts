@@ -29,7 +29,7 @@ export function bookingStatus(b: { passengers: Fiche[] }, now: Date): StatusCode
   return PRIORITE.find((s) => statuts.includes(s)) ?? "cancelled";
 }
 
-/** Acompte à payer, nombre de passagers et heure limite ; null si plus rien n'est en attente. */
+/** Montant à payer, nombre de passagers et heure limite ; null si plus rien n'est en attente. */
 export function pendingPayment(
   b: Pick<MyBooking, "passengers">,
   now: Date,
@@ -37,7 +37,7 @@ export function pendingPayment(
   const attente = b.passengers.filter((p) => liveStatus(p, now) === "pending");
   if (attente.length === 0) return null;
   return {
-    amount: attente.reduce((n, p) => n + p.deposit_amount, 0),
+    amount: attente.reduce((n, p) => n + p.price, 0),
     count: attente.length,
     until: new Date(Math.min(...attente.map((p) => new Date(p.expires_at).getTime()))),
     url: attente[0]!.trip.payment_url,

@@ -31,7 +31,7 @@ const inscrireAppareil = (session: string) =>
   });
 
 describe("valider", () => {
-  it("en attente : acompte enregistré, étudiant prévenu une seule fois", async () => {
+  it("en attente : tarif entier enregistré, étudiant prévenu une seule fois", async () => {
     const r = await db.reserveOk(await db.trip(), groupe(2, tel()));
     await inscrireAppareil(r.session);
     expect(await valider(r.booking_id)).toEqual({ validated: 2, already: false });
@@ -41,7 +41,7 @@ describe("valider", () => {
       `select paid_amount, confirmed_by from public.passengers where booking_id = $1`,
       [r.booking_id],
     );
-    expect(p).toEqual(Array(2).fill({ paid_amount: 1500, confirmed_by: agent.uid }));
+    expect(p).toEqual(Array(2).fill({ paid_amount: 8000, confirmed_by: agent.uid }));
     expect(await db.messages(r.booking_id)).toEqual([
       {
         channel: "push",
@@ -170,7 +170,7 @@ describe("refuser", () => {
 });
 
 describe("annuler et rembourser (owner)", () => {
-  it("la place se libère, l'acompte reste enregistré, puis le remboursement est plafonné", async () => {
+  it("la place se libère, le paiement reste enregistré, puis le remboursement est plafonné", async () => {
     const t = await db.trip({ capacity: 1 });
     const r = await db.reserveOk(t, groupe(1, tel()));
     const id = r.ids[0]!;
@@ -187,11 +187,11 @@ describe("annuler et rembourser (owner)", () => {
     await valider(r.booking_id);
     await annuler();
     expect(await db.freeSeats(t)).toBe(1);
-    await rembourser(1000);
-    await expectRefused(rembourser(501), "BDT_REFUND_TOO_HIGH");
+    await rembourser(6500);
+    await expectRefused(rembourser(1501), "BDT_REFUND_TOO_HIGH");
     await expectRefused(rembourser(0), "BDT_INVALID_INPUT");
     await expectRefused(rembourser(1, new Date(Date.now() + 86_400_000)), "BDT_INVALID_INPUT");
-    await rembourser(500);
+    await rembourser(1500);
     expect(
       await db.one(
         `select status, paid_amount, refunded, cancel_reason from public.admin_passengers where id = $1`,
@@ -199,8 +199,8 @@ describe("annuler et rembourser (owner)", () => {
       ),
     ).toEqual({
       status: "cancelled",
-      paid_amount: 1500,
-      refunded: 1500,
+      paid_amount: 8000,
+      refunded: 8000,
       cancel_reason: "Désistement",
     });
   });

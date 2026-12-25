@@ -42,11 +42,11 @@ describe("tables", () => {
       "public.passengers",
       "public.public_settings",
       "public.refunds",
-      "public.route_template_points",
-      "public.route_template_stops",
-      "public.route_templates",
+      "public.routes",
       "public.trip_stops",
       "public.trips",
+      "public.universities",
+      "public.wave_payments",
     ]);
     expect(tables.filter((t) => !t.rls)).toEqual([]);
   });
@@ -108,6 +108,7 @@ describe("fonctions", () => {
       "public.get_public_settings",
       "public.get_public_trip",
       "public.get_public_trips",
+      "public.get_public_universities",
       "public.passenger_cancel",
       "public.passenger_get_bookings",
       "public.passenger_login",
@@ -121,6 +122,10 @@ describe("fonctions", () => {
   it("les fonctions système sont fermées aux comptes connectés, même à l'owner", async () => {
     await expectDenied(db.rpc(owner, "system_notify_expired"));
     await expectDenied(db.rpc(ANON, "system_claim_messages", { p_channel: "push" }));
+    // Déclarer un paiement reçu : seulement les Edge Functions, jamais le site.
+    const paye = { p_payment_id: null, p_session_id: "x", p_amount: 1, p_transaction_id: "x" };
+    await expectDenied(db.rpc(ANON, "system_wave_paid", paye));
+    await expectDenied(db.rpc(owner, "system_wave_paid", paye));
     expect(await db.rpc(SERVICE, "system_has_due_messages")).toBe(false);
   });
 
@@ -132,7 +137,7 @@ describe("fonctions", () => {
        from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'admin\\_%'
        order by 1`,
     );
-    expect(fonctions).toHaveLength(20);
+    expect(fonctions).toHaveLength(22);
     for (const f of fonctions) {
       const appel = `select public.${f.nom}(${f.types.map((t) => `null::${t}`).join(", ")})`;
       await expectDenied(db.as(ANON, appel));
@@ -147,8 +152,9 @@ describe("fonctions", () => {
       ["admin_create_trip", { p_payload: {} }],
       ["admin_update_trip", { p_trip_id: id, p_version: 0, p_payload: {} }],
       ["admin_set_trip_published", { p_trip_id: id, p_version: 0, p_published: true }],
-      ["admin_save_stops", { p_trip_id: id, p_version: 0, p_stops: "[]" }],
-      ["admin_save_boarding_points", { p_trip_id: id, p_version: 0, p_points: "[]" }],
+      ["admin_save_route", { p_route_id: id, p_version: 0, p_payload: {} }],
+      ["admin_delete_route", { p_route_id: id }],
+      ["admin_save_university", { p_id: "kolda", p_payload: {} }],
       ["admin_delete_trip", { p_trip_id: id, p_version: 0 }],
       ["admin_restore_trip", { p_trip_id: id }],
       ["admin_cancel_passenger", { p_passenger_id: id }],

@@ -39,30 +39,15 @@ export const SECTIONS: Record<string, { title: string; text: string; fields: Set
   },
   paiement: {
     title: "Paiement et réservation",
-    text: "Orange Money, Mixx, acompte et délais",
+    text: "Compte Wave, délais",
     fields: [
-      {
-        key: "orange_money_number",
-        label: "Numéro Orange Money",
-        kind: "phone",
-        hint: "Le lien Wave, lui, se saisit dans chaque caravane.",
-      },
-      { key: "mixx_number", label: "Numéro Mixx by Yas", kind: "phone" },
-      {
-        key: "deposit_amount",
-        label: "Acompte par passager (F CFA)",
-        kind: "number",
-        min: 1,
-        max: 100000,
-        hint: "Vaut pour les prochaines réservations seulement.",
-      },
       {
         key: "booking_expiry_hours",
         label: "Délai de validation (heures)",
         kind: "number",
         min: 1,
         max: 72,
-        hint: "Sans validation, la place est libérée après ce délai.",
+        hint: "Paiement manuel seulement. Sans validation, la place est libérée après ce délai.",
       },
       {
         key: "gathering_hours",

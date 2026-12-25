@@ -12,16 +12,15 @@ export const STATUS_LABELS: Record<StatusCode, string> = {
   cancelled: "Annulée",
   refused: "Refusée",
   boarded: "Embarqué",
-  confirmed: "Acompte validé · billet émis",
+  confirmed: "Payé · billet émis",
   expired: "Expirée",
-  pending: "En attente de validation",
+  pending: "En attente",
 };
 
 /** Libellés courts, pour les listes de l'administration. */
 export const STATUS_SHORT: Record<StatusCode, string> = {
   ...STATUS_LABELS,
   confirmed: "Validé",
-  pending: "En attente",
 };
 
 export const STATUS_TONES: Record<StatusCode, StatusTone> = {

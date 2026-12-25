@@ -9,7 +9,7 @@ export interface ToValidate {
   /** Numéro à chercher dans le compte Wave. */
   payer: string;
   passengers: AdminPassenger[];
-  /** Montant à trouver : l'acompte de tous les passagers. */
+  /** Montant à trouver : les tarifs de tous les passagers. */
   amount: number;
   /** Première heure limite du groupe. */
   until: Date;
@@ -26,7 +26,7 @@ export function toValidate(rows: AdminPassenger[]): ToValidate[] {
         booker_name: p.booker_name,
         payer: p.payer_phone ?? p.booker_phone,
         passengers,
-        amount: passengers.reduce((n, x) => n + x.deposit_amount, 0),
+        amount: passengers.reduce((n, x) => n + x.price, 0),
         until: new Date(Math.min(...passengers.map((x) => new Date(x.expires_at).getTime()))),
       };
     })

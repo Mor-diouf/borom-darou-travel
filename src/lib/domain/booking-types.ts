@@ -1,11 +1,10 @@
 /**
  * Formes des données renvoyées par les fonctions de l'étudiant
- * (supabase/migrations/20261224100011_fn_passager.sql).
+ * (supabase/migrations/20261225100018_fn_public_etudiant.sql).
  */
 import type { ErrorDetails } from "./errors";
 import type { PublicTrip } from "./public-types";
 import type { StatusCode } from "./status";
-import type { PaymentMethod } from "./types";
 
 /** Toutes les fonctions passenger_* répondent ainsi : réussite, ou refus avec un code. */
 export type PassengerReply<T> =
@@ -20,9 +19,9 @@ export interface ReserveResult {
   session: string;
   /** Heure jusqu'à laquelle les places sont gardées. */
   expires_at: string;
-  /** Acompte à payer pour tout le groupe. */
-  deposit_total: number;
-  /** Lien de paiement de cette caravane. */
+  /** Montant à payer pour tout le groupe. */
+  total: number;
+  /** Lien Wave de cette caravane ; vide si le paiement est automatique. */
   payment_url: string | null;
 }
 
@@ -32,9 +31,10 @@ export interface MyBooking {
   booker_name: string;
   booker_phone: string;
   created_at: string;
-  payment_method: PaymentMethod | null;
   payer_phone: string | null;
   payment_reference: string | null;
+  /** Argent reçu par Wave, mais l'organisateur doit régler un détail : ne plus payer. */
+  payment_in_review: boolean;
   passengers: MyPassenger[];
 }
 
@@ -45,20 +45,20 @@ export interface MyPassenger {
   status: StatusCode;
   expires_at: string;
   price: number;
-  deposit_amount: number;
   paid_amount: number;
-  /** Reste à payer le jour du départ. */
   remaining: number;
-  seat_no: number | null;
   refuse_reason: string | null;
   cancel_reason: string | null;
   boarded_at: string | null;
   stop: string;
+  /** Où l'on monte. */
   boarding_point: string;
+  /** Au retour, lieu précis où l'on descend. */
+  dropoff_point: string | null;
   trip: PublicTrip & {
     /** Voyage retiré par l'organisateur : ne plus payer. */
     deleted: boolean;
-    /** Présent seulement tant que la réservation est en attente. */
+    /** Présent seulement en mode manuel, tant que la réservation est en attente. */
     payment_url: string | null;
   };
 }

@@ -18,7 +18,7 @@ describe("statut d'un passager", () => {
     expect(s({ state: "confirmed", boardedAt: now })).toBe("boarded");
     expect(s({ state: "refused" })).toBe("refused");
     expect(s({ state: "cancelled" })).toBe("cancelled");
-    expect(STATUS_LABELS[s({ state: "confirmed" })]).toBe("Acompte validé · billet émis");
+    expect(STATUS_LABELS[s({ state: "confirmed" })]).toBe("Payé · billet émis");
   });
 
   it("expire exactement à l'heure limite", () => {

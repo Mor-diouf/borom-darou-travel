@@ -4,6 +4,8 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import type { RouteStop } from "@/lib/domain/admin-types";
+
 import { expectCheck, expectDuplicate, TestDb } from "./harness";
 
 let db: TestDb;
@@ -13,15 +15,6 @@ beforeAll(async () => {
 afterAll(() => db.close());
 
 describe("lien de paiement d'une caravane", () => {
-  it("obligatoire pour publier, facultatif pour un brouillon", async () => {
-    await expectCheck(db.trip({ paymentUrl: null }), "trips_published_needs_payment_url");
-    const brouillon = await db.trip({ paymentUrl: null, published: false });
-    await expectCheck(
-      db.query(`update public.trips set is_published = true where id = $1`, [brouillon]),
-      "trips_published_needs_payment_url",
-    );
-  });
-
   it("une adresse https, rien d'autre", async () => {
     for (const url of ["", "http://pay.wave.com/m/x", "javascript:alert(1)", "77 123 45 67"]) {
       await expectCheck(db.trip({ paymentUrl: url }), "payment_url");
@@ -43,17 +36,21 @@ describe("lien de paiement d'une caravane", () => {
 });
 
 describe("voyages", () => {
-  it("un même bus ne part pas deux fois à la même heure, sauf si l'autre est à la corbeille", async () => {
+  it("un même bus ne part pas deux fois à la même heure sur la même ligne", async () => {
     const id = await db.trip({ bus: "Bus 7" });
-    const copier = () =>
+    const copier = async (route: string | null = null, sens: string | null = null) =>
       db.query(
-        `insert into public.trips (bus_label, origin, departure_at, boarding_time,
+        `insert into public.trips (bus_label, route_id, direction, departure_at, boarding_time,
            registration_closes_at, capacity)
-         select ' BUS 7 ', origin, departure_at, boarding_time, registration_closes_at, 10
+         select ' BUS 7 ', coalesce($2, route_id), coalesce($3::public.trip_direction, direction),
+                departure_at, boarding_time, registration_closes_at, 10
          from public.trips where id = $1`,
-        [id],
+        [id, route, sens],
       );
     await expectDuplicate(copier());
+    // Dakar – Ziguinchor et Dakar – Kolda, le même jour à la même heure : permis.
+    await copier(await db.route("kolda"));
+    await copier(null, "to_campus");
     await db.query(`update public.trips set deleted_at = now() where id = $1`, [id]);
     await copier();
   });
@@ -67,12 +64,12 @@ describe("passagers", () => {
   const modifier = (id: string, colonnes: string) =>
     db.query(`update public.passengers set ${colonnes} where id = $1`, [id]);
 
-  it("validé = acompte versé et date connue ; embarqué = validé", async () => {
+  it("validé = payé et date connue ; embarqué = validé", async () => {
     const { passenger } = await db.passenger(await db.trip());
     await expectCheck(modifier(passenger, `state = 'confirmed'`), "passengers_confirmed_is_paid");
     await expectCheck(modifier(passenger, `boarded_at = now()`), "passengers_boarded_is_confirmed");
     await expectCheck(modifier(passenger, `state = 'cancelled'`), "passengers_cancelled_has_date");
-    await modifier(passenger, `state = 'confirmed', paid_amount = 1500, confirmed_at = now()`);
+    await modifier(passenger, `state = 'confirmed', paid_amount = 8000, confirmed_at = now()`);
     await modifier(passenger, `boarded_at = now()`);
   });
 
@@ -80,14 +77,6 @@ describe("passagers", () => {
     const { passenger } = await db.passenger(await db.trip());
     const autre = await db.trip();
     await expect(modifier(passenger, `trip_id = '${autre}'`)).rejects.toThrow(/passengers_/);
-  });
-
-  it("deux passagers validés n'ont pas le même numéro de place", async () => {
-    const trip = await db.trip();
-    await db.passenger(trip, { state: "confirmed", seat: 12 });
-    await db.passenger(trip, { state: "refused", seat: 12 });
-    await expectDuplicate(db.passenger(trip, { state: "confirmed", seat: 12 }));
-    await db.passenger(await db.trip(), { state: "confirmed", seat: 12 });
   });
 });
 
@@ -169,39 +158,64 @@ describe("journal", () => {
   });
 
   it("n'enregistre pas une mise à jour qui ne change rien", async () => {
+    await db.trip();
     const compter = () =>
-      db.one(`select count(*)::int as n from audit.log where table_name = 'route_templates'`);
+      db.one(`select count(*)::int as n from audit.log where table_name = 'trip_stops'`);
     const avant = await compter();
-    await db.query(
-      `update public.route_templates set default_boarding_time = default_boarding_time`,
-    );
+    await db.query(`update public.trip_stops set fare = fare`);
     expect(await compter()).toEqual(avant);
   });
 });
 
-describe("itinéraires de départ", () => {
-  const arrets = (origin: string) =>
-    db.query<{ name: string; fare: number }>(
-      `select name, fare from public.route_template_stops where origin = $1 order by position`,
-      [origin],
-    );
-
-  it("16 arrêts par sens, le retour étant l'aller à l'envers, aux mêmes tarifs", async () => {
-    const aller = await arrets("Ziguinchor");
-    expect(aller).toHaveLength(16);
-    expect(await arrets("Dakar")).toEqual([...aller].reverse());
-    expect(aller.map((s) => s.fare)).toEqual([...Array(7).fill(8000), ...Array(9).fill(8500)]);
-    expect([aller[0]!.name, aller[15]!.name]).toEqual(["Poste Keur Ayib", "Dakar"]);
-  });
-
-  it("heures d'embarquement par défaut", async () => {
+describe("universités et lignes", () => {
+  it("Ziguinchor et Kolda ouvertes, Bambey et Thiès indisponibles", async () => {
     const r = await db.query(
-      `select origin, to_char(default_boarding_time, 'HH24:MI') as heure
-       from public.route_templates order by origin`,
+      `select id, short_name, is_open from public.universities order by position`,
     );
     expect(r).toEqual([
-      { origin: "Ziguinchor", heure: "17:30" },
-      { origin: "Dakar", heure: "15:30" },
+      { id: "ziguinchor", short_name: "UASZ", is_open: true },
+      { id: "kolda", short_name: "UASZ/K", is_open: true },
+      { id: "bambey", short_name: "UABD", is_open: false },
+      { id: "thies", short_name: "UIDT", is_open: false },
+    ]);
+  });
+
+  it("cinq lignes par université ouverte", async () => {
+    const lignes = async (u: string) =>
+      (
+        await db.query<{ v: string }>(
+          `select array_to_string(cities, '-') as v from public.routes
+           where university_id = $1 order by position`,
+          [u],
+        )
+      ).map((l) => l.v);
+    const cinq = ["Dakar-Mbour", "Saint-Louis-Louga", "Louga", "Touba", "Thiès-Bambey"];
+    expect(await lignes("ziguinchor")).toEqual(cinq);
+    expect(await lignes("kolda")).toEqual(cinq);
+    expect(await lignes("bambey")).toEqual([]);
+  });
+
+  it("Dakar – Ziguinchor garde ses 16 arrêts et ses points ; ailleurs, tarif à renseigner", async () => {
+    const arrets = async (u: "ziguinchor" | "kolda") =>
+      (
+        await db.one<{ stops: RouteStop[] }>(`select stops from public.routes where id = $1`, [
+          await db.route(u),
+        ])
+      ).stops;
+    const zig = await arrets("ziguinchor");
+    expect(zig).toHaveLength(16);
+    expect(zig.map((s) => s.fare)).toEqual([...Array(9).fill(8500), ...Array(7).fill(8000)]);
+    expect([zig[0]!.name, zig[15]!.name]).toEqual(["Dakar", "Poste Keur Ayib"]);
+    expect(zig[0]!.points.map((p) => p.name)).toEqual([
+      "Bountou Pikine / Station Total",
+      "Poste Thiaroye",
+      "Sédiment",
+      "Diamniadio",
+    ]);
+    const kolda = await arrets("kolda");
+    expect(kolda.map((s) => [s.name, s.fare, s.points.length])).toEqual([
+      ["Dakar", 0, 4],
+      ["Mbour", 0, 1],
     ]);
   });
 });

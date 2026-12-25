@@ -29,25 +29,24 @@ const fiche = (id: string) =>
   db.one<Record<string, unknown>>(`select * from public.admin_passengers where id = $1`, [id]);
 
 describe("transférer", () => {
-  it("l'acompte suit, le tarif est celui du nouveau bus, les places changent des deux côtés", async () => {
+  it("le paiement suit, le tarif est celui du nouveau bus, les places changent des deux côtés", async () => {
     const [a, b] = [await db.trip({ capacity: 2 }), await db.trip({ capacity: 2 })];
     await db.query(`update public.trip_stops set fare = 9000 where trip_id = $1`, [b]);
     const r = await db.reserveOk(a, groupe(1, tel()));
     await valider(r.booking_id);
-    await corriger(r.ids[0]!, { seat_no: 2 });
     expect(await deplacer(r.ids[0]!, b)).toEqual({
       trip_id: b,
       old_price: 8000,
       new_price: 9000,
-      remaining: 7500,
+      remaining: 1000,
     });
     expect([await db.freeSeats(a), await db.freeSeats(b)]).toEqual([2, 1]);
     expect(await fiche(r.ids[0]!)).toMatchObject({
       trip_id: b,
       stop: "Kaolack",
       status: "confirmed",
-      paid_amount: 1500,
-      seat_no: null,
+      paid_amount: 8000,
+      remaining: 1000,
     });
     expect(
       await db.query(
@@ -58,11 +57,11 @@ describe("transférer", () => {
     ]);
   });
 
-  it("depuis Dakar : garde le même point s'il existe, sinon le premier de l'arrêt", async () => {
+  it("à l'aller : garde le même point s'il existe, sinon le premier de l'arrêt", async () => {
     const [a, b, c] = [
-      await db.trip({ origin: "Dakar" }),
-      await db.trip({ origin: "Dakar" }),
-      await db.trip({ origin: "Dakar" }),
+      await db.trip({ direction: "to_campus" }),
+      await db.trip({ direction: "to_campus" }),
+      await db.trip({ direction: "to_campus" }),
     ];
     await db.query(
       `update public.boarding_points set is_active = false where trip_id = $1 and name = 'Sédiment'`,
@@ -77,7 +76,7 @@ describe("transférer", () => {
     expect((await fiche(r.ids[0]!)).boarding_point).toBe("Bountou Pikine / Station Total");
   });
 
-  it("refusé : bus plein, autre sens, même bus, bus parti ou à la corbeille", async () => {
+  it("refusé : bus plein, autre sens ou université, même bus, bus parti ou à la corbeille", async () => {
     const t = await db.trip();
     const id = (await db.reserveOk(t, groupe(1, tel()))).ids[0]!;
     const plein = await db.trip({ capacity: 1 });
@@ -88,13 +87,28 @@ describe("transférer", () => {
     for (const vers of [
       t,
       corbeille,
-      await db.trip({ origin: "Dakar" }),
+      await db.trip({ direction: "to_campus" }),
+      await db.trip({ university: "kolda" }),
       await db.trip({ inHours: -1 }),
       crypto.randomUUID(),
     ]) {
       await expectRefused(deplacer(id, vers), "BDT_MOVE_IMPOSSIBLE");
     }
     expect((await fiche(id)).trip_id).toBe(t);
+  });
+
+  it("vers une autre ligne de la même université, si elle dessert le même arrêt", async () => {
+    const [stLouis, louga] = [
+      await db.trip({ route: await db.route("ziguinchor", "Saint-Louis") }),
+      await db.trip({ route: await db.route("ziguinchor", "Louga") }),
+    ];
+    await db.query(`update public.trip_stops set fare = 9000 where trip_id = any($1)`, [
+      [stLouis, louga],
+    ]);
+    const inscrire = async (arret: string) =>
+      (await db.reserveOk(stLouis, [{ nom: "Awa Diop", tel: tel(), arret }])).ids[0]!;
+    expect(await deplacer(await inscrire("Louga"), louga)).toMatchObject({ trip_id: louga });
+    await expectRefused(deplacer(await inscrire("Saint-Louis"), louga), "BDT_MOVE_IMPOSSIBLE");
   });
 
   it("refusé si la personne est déjà inscrite sur ce départ", async () => {
@@ -137,16 +151,27 @@ describe("corriger une fiche", () => {
   it("changer d'arrêt change le tarif ; rien d'autre ne peut être modifié", async () => {
     const r = await db.reserveOk(await db.trip(), groupe(1, tel()));
     const id = r.ids[0]!;
-    const { id: mbour } = await db.one<{ id: string }>(
-      `select s.id from public.trip_stops s join public.passengers p on p.trip_id = s.trip_id
+    const mbour = await db.one<{ id: string; point: string }>(
+      `select s.id, b.id as point
+       from public.trip_stops s
+       join public.passengers p on p.trip_id = s.trip_id
+       join public.boarding_points b on b.stop_id = s.id
        where p.id = $1 and s.name = 'Mbour'`,
       [id],
     );
-    await corriger(id, { stop_id: mbour, price: 1, paid_amount: 8000, state: "confirmed" });
+    await expectRefused(corriger(id, { stop_id: mbour.id }), "BDT_INVALID_BOARDING_POINT");
+    await corriger(id, {
+      stop_id: mbour.id,
+      dropoff_point_id: mbour.point,
+      price: 1,
+      paid_amount: 8000,
+      state: "confirmed",
+    });
     expect(await fiche(id)).toMatchObject({
       stop: "Mbour",
+      dropoff_point: "Pamecas",
       price: 8500,
-      remaining: 7000,
+      remaining: 8500,
       paid_amount: 0,
       status: "pending",
     });
@@ -154,18 +179,8 @@ describe("corriger une fiche", () => {
     expect((await fiche(id)).price).toBe(8500);
   });
 
-  it("numéro de place : passager validé seulement, unique dans le bus, dans la capacité", async () => {
-    const t = await db.trip({ capacity: 10 });
-    const r = await db.reserveOk(t, groupe(2, tel()));
-    await expectRefused(corriger(r.ids[0]!, { seat_no: 4 }), "BDT_NOT_CONFIRMED");
-    await valider(r.booking_id);
-    await corriger(r.ids[0]!, { seat_no: 4 });
-    await expectRefused(corriger(r.ids[1]!, { seat_no: 4 }), "BDT_SEAT_TAKEN");
-    await expectRefused(corriger(r.ids[1]!, { seat_no: 11 }), "BDT_INVALID_INPUT");
-  });
-
   it("valeurs refusées", async () => {
-    const t = await db.trip({ origin: "Dakar" });
+    const t = await db.trip({ direction: "to_campus" });
     const r = await db.reserveOk(t, groupe(2, tel()));
     const id = r.ids[0]!;
     const { id: point } = await db.one<{ id: string }>(
@@ -198,7 +213,8 @@ describe("scan et embarquement", () => {
     expect(await scanner(qr, t)).toMatchObject({
       result: "valid",
       full_name: "Passager A",
-      remaining: 6500,
+      remaining: 0,
+      cities: ["Ziguinchor", "Mbour", "Dakar"],
       stop: "Kaolack",
       trip_id: t,
     });
@@ -243,15 +259,15 @@ describe("scan et embarquement", () => {
 });
 
 describe("vue des listes", () => {
-  it("reste à encaisser d'un bus = passagers validés seulement, déjà soldés compris", async () => {
+  it("reste à encaisser : zéro une fois payé, sauf pour un ancien acompte", async () => {
     const t = await db.trip();
     const [a, b] = [
       await db.reserveOk(t, groupe(2, tel())),
       await db.reserveOk(t, groupe(1, tel())),
     ];
     await valider(a.booking_id);
-    // Passager repris de l'ancienne version, qui avait déjà tout payé.
-    await db.query(`update public.passengers set paid_amount = 8000 where id = $1`, [a.ids[1]]);
+    // Passager d'avant le paiement intégral, qui n'avait versé que 1 500 F.
+    await db.query(`update public.passengers set paid_amount = 1500 where id = $1`, [a.ids[0]]);
     const lignes = await db.as<{ status: string; remaining: number }>(
       agent,
       `select status, remaining from public.admin_passengers where trip_id = $1 order by created_at`,
@@ -260,7 +276,7 @@ describe("vue des listes", () => {
     expect(lignes).toEqual([
       { status: "confirmed", remaining: 6500 },
       { status: "confirmed", remaining: 0 },
-      { status: "pending", remaining: 6500 },
+      { status: "pending", remaining: 8000 },
     ]);
     expect(b.ids).toHaveLength(1);
   });

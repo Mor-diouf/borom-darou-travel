@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { generateCode, looksLikeCode, normalizeCode } from "@/lib/domain/codes";
-import { remainingToPay } from "@/lib/domain/deposit";
+import { remainingToPay } from "@/lib/domain/amounts";
 import { normalizeName } from "@/lib/domain/identity";
 import { isActive, passengerStatus } from "@/lib/domain/status";
 import type { PassengerState } from "@/lib/domain/types";
@@ -42,19 +42,18 @@ it("statut affiché et place occupée", async () => {
 });
 
 it("reste à payer", async () => {
-  for (const [price, deposit, paid] of [
-    [8000, 1500, 0],
-    [8000, 1500, 1500],
-    [8000, 1500, 8000],
-    [1000, 1500, 0],
-    [8000, 1500, 9000],
+  for (const [price, paid] of [
+    [8000, 0],
+    [8000, 8000],
+    [8500, 8000],
+    [8000, 1500],
+    [8000, 9000],
   ] as const) {
-    const { r } = await db.one<{ r: number }>(`select private.remaining_to_pay($1, $2, $3) as r`, [
+    const { r } = await db.one<{ r: number }>(`select private.remaining_to_pay($1, $2) as r`, [
       price,
-      deposit,
       paid,
     ]);
-    expect(r).toBe(remainingToPay({ price, deposit, paid }));
+    expect(r).toBe(remainingToPay({ price, paid }));
   }
 });
 

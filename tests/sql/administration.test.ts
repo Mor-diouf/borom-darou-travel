@@ -1,11 +1,10 @@
-/** Ce que lisent les pages de l'administration (migration 0014). */
+/** Ce que lisent les pages de l'administration (migration 0019). */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { AdminTrip, JournalEntry } from "@/lib/domain/admin-types";
-import type { PublicTripDetail } from "@/lib/domain/public-types";
 
 import { groupe } from "../payload";
-import { ANON, expectRefused, PAYMENT_URL, TestDb, type Actor } from "./harness";
+import { TestDb, type Actor } from "./harness";
 
 let db: TestDb;
 let owner: Actor;
@@ -22,99 +21,11 @@ afterAll(() => db.close());
 let n = 0;
 const tel = () => String(760000000 + ++n);
 
-describe("créer une caravane avec les arrêts du formulaire", () => {
-  const creer = (o: object) =>
-    db.rpc<{ id: string }>(owner, "admin_create_trip", {
-      p_payload: {
-        bus_label: `Bus ${++n}`,
-        origin: "Ziguinchor",
-        departure_at: "2027-01-02T19:30:00Z",
-        capacity: 50,
-        payment_url: PAYMENT_URL,
-        is_published: true,
-        stops: [{ name: "Kaolack", fare: 9000 }],
-        points: [{ stop: null, name: "Entre-pavillon" }],
-        ...o,
-      },
-    });
-  const fiche = async (id: string) =>
-    (await db.rpc<PublicTripDetail | null>(ANON, "get_public_trip", { p_trip_ref: id }))!;
-
-  it("depuis Ziguinchor : exactement ce qui était affiché", async () => {
-    const { id } = await creer({
-      stops: [
-        { name: " Kaolack ", fare: 9000 },
-        { name: "Dakar", fare: 10000 },
-      ],
-      points: [{ name: "Entre-pavillon" }, { name: "Gare routière" }],
-    });
-    const f = await fiche(id);
-    expect(f.stops.map((s) => [s.position, s.name, s.fare])).toEqual([
-      [1, "Kaolack", 9000],
-      [2, "Dakar", 10000],
-    ]);
-    expect(f.boarding_points.map((b) => [b.position, b.name, b.stop_id])).toEqual([
-      [1, "Entre-pavillon", null],
-      [2, "Gare routière", null],
-    ]);
-  });
-
-  it("depuis Dakar : chaque point va à son arrêt, un arrêt sans point reçoit le sien", async () => {
-    const { id } = await creer({
-      origin: "Dakar",
-      stops: [
-        { name: "Dakar", fare: 9000 },
-        { name: "Mbour", fare: 8000 },
-      ],
-      points: [
-        { stop: "Dakar", name: "Sédiment" },
-        { stop: "dakar", name: "Diamniadio" },
-      ],
-    });
-    const f = await fiche(id);
-    const arret = (nom: string) => f.stops.find((s) => s.name === nom)!.id;
-    expect(
-      f.boarding_points
-        .map((b) => [b.stop_id, b.position, b.name])
-        .sort((a, b) => (a < b ? -1 : 1)),
-    ).toEqual(
-      [
-        [arret("Dakar"), 1, "Sédiment"],
-        [arret("Dakar"), 2, "Diamniadio"],
-        [arret("Mbour"), 1, "Mbour"],
-      ].sort((a, b) => (a < b ? -1 : 1)),
-    );
-  });
-
-  it("itinéraire refusé : rien n'est créé", async () => {
-    const compte = () => db.one<{ n: number }>(`select count(*)::int as n from public.trips`);
-    const avant = await compte();
-    for (const o of [
-      { stops: [] },
-      { stops: null },
-      { points: [] },
-      { stops: [{ name: " ", fare: 8000 }] },
-      { stops: [{ name: "Kaolack", fare: -1 }] },
-      {
-        stops: [
-          { name: "Kaolack", fare: 1 },
-          { name: "KAOLACK", fare: 2 },
-        ],
-      },
-      { points: [{ stop: "Kaolack", name: "Depuis Ziguinchor, le lieu de départ est commun" }] },
-      { origin: "Dakar", points: [{ stop: "Arrêt inconnu", name: "Sédiment" }] },
-    ]) {
-      await expectRefused(creer(o), "BDT_INVALID_INPUT");
-    }
-    expect(await compte()).toEqual(avant);
-  });
-});
-
 describe("liste des voyages", () => {
   const lire = async (a: Actor, id: string) =>
     (await db.as<AdminTrip>(a, `select * from public.admin_trips where id = $1`, [id]))[0];
 
-  it("places, acomptes reçus et reste à encaisser", async () => {
+  it("places, montants reçus et reste à encaisser", async () => {
     const id = await db.trip({ capacity: 10 });
     const valide = await db.reserveOk(id, groupe(2, tel()));
     await db.rpc(agent, "admin_validate", { p_booking_id: valide.booking_id });
@@ -122,20 +33,25 @@ describe("liste des voyages", () => {
     await db.reserveOk(id, groupe(3, tel()));
     await db.expire((await db.reserveOk(id, groupe(1, tel()))).booking_id);
     await db.passenger(id, { state: "cancelled", phone: tel() });
-    // Annulé après validation : l'acompte est conservé, moins ce qui a été rendu.
+    // Annulé après validation : le paiement est conservé, moins ce qui a été rendu.
     const annule = await db.reserveOk(id, groupe(1, tel()));
     await db.rpc(agent, "admin_validate", { p_booking_id: annule.booking_id });
     await db.rpc(owner, "admin_cancel_passenger", { p_passenger_id: annule.ids[0] });
     await db.rpc(owner, "admin_record_refund", { p_passenger_id: annule.ids[0], p_amount: 500 });
 
+    // Transféré ou corrigé vers un tarif plus élevé après avoir payé.
+    await db.query(`update public.passengers set price = 9000 where id = $1`, [valide.ids[1]]);
+
     expect(await lire(agent, id)).toMatchObject({
+      university: "UASZ",
+      cities: ["Ziguinchor", "Mbour", "Dakar"],
       confirmed: 2,
       boarded: 1,
       pending: 3,
       expired: 1,
       free_seats: await db.freeSeats(id),
-      received: 2 * 1500 + 1500 - 500,
-      to_collect: 2 * (8000 - 1500),
+      received: 3 * 8000 - 500,
+      to_collect: 1000,
     });
     expect(await db.freeSeats(id)).toBe(5);
   });

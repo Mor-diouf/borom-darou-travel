@@ -13,6 +13,7 @@ import { expect } from "vitest";
 
 import type { ReserveResult } from "@/lib/domain/booking-types";
 import type { PublicTripDetail } from "@/lib/domain/public-types";
+import type { Direction } from "@/lib/domain/types";
 
 import { reservePayload, type Passager } from "../payload";
 import { openDatabase } from "./build";
@@ -107,18 +108,31 @@ export class TestDb {
     return { role: "authenticated", uid: id };
   }
 
-  /** Voyage publié, avec les arrêts et points du modèle. Départ dans 3 jours par défaut. */
+  /** Ligne d'une université, par sa première ville. */
+  async route(university: University = "ziguinchor", city = "Dakar"): Promise<string> {
+    return (
+      await this.one<{ id: string }>(
+        `select id from public.routes where university_id = $1 and cities[1] = $2`,
+        [university, city],
+      )
+    ).id;
+  }
+
+  /**
+   * Voyage publié sur la ligne de Dakar, au retour par défaut (l'arrêt est alors la
+   * destination), avec les arrêts et les points de la ligne. Départ dans 3 jours.
+   */
   async trip(o: Partial<TripOptions> = {}): Promise<string> {
-    const origin = o.origin ?? "Ziguinchor";
     const depart = new Date(Date.now() + (o.inHours ?? 72) * HOUR);
     const cloture = new Date(depart.getTime() - (o.closesHoursBefore ?? 1) * HOUR);
     const { id } = await this.one<{ id: string }>(
-      `insert into public.trips (bus_label, origin, departure_at, boarding_time,
+      `insert into public.trips (bus_label, route_id, direction, departure_at, boarding_time,
          registration_closes_at, capacity, payment_url, is_published)
-       values ($1, $2, $3, '17:30', $4, $5, $6, $7) returning id`,
+       values ($1, $2, $3, $4, '17:30', $5, $6, $7, $8) returning id`,
       [
         o.bus ?? `Bus ${Math.floor(Math.random() * 1e6)}`,
-        origin,
+        o.route ?? (await this.route(o.university)),
+        o.direction ?? "from_campus",
         depart.toISOString(),
         cloture.toISOString(),
         o.capacity ?? 60,
@@ -126,7 +140,7 @@ export class TestDb {
         o.published ?? true,
       ],
     );
-    await this.query(`select private.build_trip_route($1, $2)`, [id, origin]);
+    await this.query(`select private.apply_route($1)`, [id]);
     return id;
   }
 
@@ -143,17 +157,17 @@ export class TestDb {
     );
     const { id } = await this.one<{ id: string }>(
       `insert into public.passengers (booking_id, trip_id, full_name, phone, stop_id,
-         boarding_point_id, price, deposit_amount, paid_amount, state, expires_at,
-         seat_no, confirmed_at, cancelled_at)
-       select $1, $2, $3, $4, s.id, b.id, s.fare, 1500,
-              case when $5 = 'confirmed' then 1500 else 0 end, $5::public.passenger_state,
-              now() + make_interval(secs => $6), $7,
+         boarding_point_id, price, paid_amount, state, expires_at,
+         confirmed_at, cancelled_at)
+       select $1, $2, $3, $4, s.id, b.id, s.fare,
+              case when $5 = 'confirmed' then s.fare else 0 end, $5::public.passenger_state,
+              now() + make_interval(secs => $6),
               case when $5 = 'confirmed' then now() end, case when $5 = 'cancelled' then now() end
        from public.trip_stops s, public.boarding_points b
        where s.trip_id = $2 and s.name = 'Kaolack' and b.trip_id = $2
        limit 1
        returning id`,
-      [booking, tripId, name, phone, state, o.expiresInSeconds ?? 4 * 3600, o.seat ?? null],
+      [booking, tripId, name, phone, state, o.expiresInSeconds ?? 4 * 3600],
     );
     return { booking, passenger: id };
   }
@@ -215,9 +229,14 @@ export class TestDb {
   }
 }
 
+export type University = "ziguinchor" | "kolda" | "bambey" | "thies";
+
 export interface TripOptions {
   bus: string;
-  origin: "Ziguinchor" | "Dakar";
+  university: University;
+  /** Identifiant d'une ligne (voir route()) ; celle de Dakar par défaut. */
+  route: string;
+  direction: Direction;
   /** Départ dans … heures (négatif = déjà parti). */
   inHours: number;
   closesHoursBefore: number;
@@ -232,7 +251,6 @@ export interface PassengerOptions {
   state: "pending" | "confirmed" | "refused" | "cancelled";
   /** Négatif = déjà expirée. */
   expiresInSeconds: number;
-  seat: number;
 }
 
 export interface PassengerIds {

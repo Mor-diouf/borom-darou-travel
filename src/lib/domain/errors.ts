@@ -12,7 +12,8 @@ export const ERROR_MESSAGES = {
   BDT_RATE_LIMITED: "Trop d'essais. Patientez quelques minutes puis réessayez.",
   BDT_INVALID_INPUT: "Vérifiez les informations saisies.",
   BDT_NOT_FOUND: "Élément introuvable. Actualisez la page.",
-  BDT_VERSION_CONFLICT: "Ce voyage a été modifié entre-temps. Actualisez la page puis recommencez.",
+  BDT_VERSION_CONFLICT:
+    "Quelqu'un a enregistré une autre version entre-temps. Actualisez la page puis recommencez.",
 
   // Réservation
   BDT_BUS_FULL: "Il n'y a plus assez de places dans ce bus.",
@@ -27,7 +28,7 @@ export const ERROR_MESSAGES = {
   BDT_INVALID_NAME: "Saisissez le prénom et le nom.",
   BDT_STOP_UNAVAILABLE: "Cet arrêt n'est pas réservable pour ce voyage.",
   BDT_FARE_CHANGED: "Le tarif a changé. Vérifiez le nouveau montant puis confirmez.",
-  BDT_INVALID_BOARDING_POINT: "Choisissez un point d'embarquement valide pour cet arrêt.",
+  BDT_INVALID_BOARDING_POINT: "Choisissez un point valide pour cet arrêt.",
   BDT_BOOKER_QUOTA: "Maximum de cinq places par réservataire pour un même départ.",
   BDT_DUPLICATE_PASSENGER: "Ce passager est déjà inscrit pour ce départ.",
 
@@ -39,21 +40,36 @@ export const ERROR_MESSAGES = {
     "Votre réservation est déjà validée : elle ne peut plus être annulée ici. Contactez l'organisateur.",
   BDT_NOT_EDITABLE: "Cette réservation ne peut plus être modifiée.",
 
-  // Voyages (administration)
+  // Paiement par Wave
+  BDT_WAVE_OFF: "Le paiement automatique n'est pas activé. Contactez l'organisateur.",
+  BDT_WAVE_UNAVAILABLE: "Wave ne répond pas pour le moment. Réessayez dans un instant.",
+  BDT_BOOKING_EXPIRED: "Le temps de paiement est dépassé : vos places ont été libérées.",
+  BDT_PAYMENT_IN_REVIEW:
+    "Votre paiement est bien arrivé. L'organisateur termine votre réservation : ne payez pas une deuxième fois.",
+  BDT_AMOUNT_MISMATCH: "Le montant payé ne correspond pas au montant de la réservation.",
+
+  // Voyages et lignes (administration)
   BDT_DEPARTURE_PAST: "La date de départ est déjà passée.",
   BDT_PAYMENT_LINK_REQUIRED:
-    "Ajoutez le lien de paiement de cette caravane avant de la publier (il commence par https://).",
+    "Ajoutez le lien Wave de cette caravane avant de la publier (il commence par https://).",
+  BDT_FARES_MISSING:
+    "Cette ligne n'a pas encore de tarif. Renseignez-le dans « Arrêts et tarifs » avant de publier.",
+  BDT_LINKS_MISSING:
+    "Des caravanes publiées n'ont pas de lien Wave. Ajoutez-le avant de revenir au paiement manuel.",
+  BDT_ROUTE_EXISTS: "Cette université a déjà une ligne par ces villes.",
+  BDT_ROUTE_IN_USE: "Cette ligne a déjà servi à une caravane : elle ne peut pas être supprimée.",
   BDT_CAPACITY_TOO_SMALL: "Capacité insuffisante : plus de places sont déjà occupées.",
-  BDT_BUS_ALREADY_SCHEDULED: "Ce bus est déjà programmé à cette heure.",
+  BDT_BUS_ALREADY_SCHEDULED: "Ce bus est déjà programmé à cette heure sur cette ligne.",
   BDT_STOP_IN_USE:
     "Cet arrêt est utilisé par des passagers : il ne peut pas être renommé ni supprimé.",
   BDT_POINT_IN_USE: "Ce point est utilisé par des passagers : désactivez-le plutôt.",
-  BDT_ORIGIN_LOCKED: "Le sens du voyage ne peut plus changer : des passagers sont inscrits.",
+  BDT_ORIGIN_LOCKED: "La ligne et le sens ne peuvent plus changer : des passagers sont inscrits.",
 
   // Validation et embarquement (administration)
   BDT_NOT_VALIDABLE: "Cette réservation est annulée ou refusée : elle ne peut plus être validée.",
   BDT_NOT_CONFIRMED: "Ce passager n'est pas validé.",
-  BDT_MOVE_IMPOSSIBLE: "Transfert impossible : choisissez un bus à venir, dans le même sens.",
+  BDT_MOVE_IMPOSSIBLE:
+    "Transfert impossible : choisissez un bus à venir de la même université, dans le même sens, qui dessert cet arrêt.",
   BDT_SEAT_TAKEN: "Ce numéro de place est déjà attribué dans ce bus.",
   BDT_ALREADY_BOARDED: "Ce passager a déjà embarqué.",
   BDT_REFUND_TOO_HIGH: "Le remboursement dépasse le montant versé.",

@@ -2,8 +2,11 @@
  * Calculs de l'assistant de réservation : points possibles pour un arrêt,
  * montants, contrôle des fiches avant l'envoi. La base refait tous ces
  * contrôles ; ici, ils servent à répondre tout de suite à l'étudiant.
+ *
+ *   aller  : on choisit son arrêt, puis le point où l'on MONTE ;
+ *   retour : on choisit son arrêt, puis le point où l'on DESCEND. On monte au
+ *            lieu de rendez-vous de l'université.
  */
-import { remainingToPay } from "./deposit";
 import { identityKey, isValidPhone, normalizePhone } from "./identity";
 import type { PublicBoardingPoint, PublicTripDetail } from "./public-types";
 
@@ -12,6 +15,8 @@ export interface WizardRow {
   phone: string;
   stopId: string;
   boardingPointId: string;
+  /** Vide à l'aller, et au retour si l'arrêt n'a pas de lieu précis. */
+  dropoffPointId: string;
 }
 
 export const emptyRow = (): WizardRow => ({
@@ -19,70 +24,82 @@ export const emptyRow = (): WizardRow => ({
   phone: "",
   stopId: "",
   boardingPointId: "",
+  dropoffPointId: "",
 });
 
-/** Points de montée valides : lieu de départ (Ziguinchor) ou points de l'arrêt (Dakar). */
-export function pointsForStop(
-  trip: Pick<PublicTripDetail, "origin" | "boarding_points">,
-  stopId: string,
-): PublicBoardingPoint[] {
-  return trip.boarding_points
-    .filter((b) => (trip.origin === "Ziguinchor" ? b.stop_id === null : b.stop_id === stopId))
-    .sort((a, b) => a.position - b.position);
+type Points = Pick<PublicTripDetail, "direction" | "boarding_points">;
+type Voyage = Points & Pick<PublicTripDetail, "stops">;
+
+const pointsDe = (trip: Points, stopId: string | null): PublicBoardingPoint[] =>
+  trip.boarding_points.filter((b) => b.stop_id === stopId).sort((a, b) => a.position - b.position);
+
+/** Où l'on peut monter pour cet arrêt. */
+export function boardingPoints(trip: Points, stopId: string): PublicBoardingPoint[] {
+  return pointsDe(trip, trip.direction === "to_campus" ? stopId : null);
 }
 
-/** Arrêt choisi : le point est réinitialisé, ou fixé s'il n'y en a qu'un. */
-export function withStop(
-  trip: Pick<PublicTripDetail, "origin" | "boarding_points">,
-  row: WizardRow,
-  stopId: string,
-): WizardRow {
-  const points = pointsForStop(trip, stopId);
-  const garde = points.some((p) => p.id === row.boardingPointId);
+/** Où l'on peut descendre : seulement au retour. */
+export function dropoffPoints(trip: Points, stopId: string): PublicBoardingPoint[] {
+  return trip.direction === "to_campus" ? [] : pointsDe(trip, stopId);
+}
+
+/** Garde le point déjà choisi s'il convient encore ; choisit d'office un point unique. */
+function choisir(points: PublicBoardingPoint[], actuel: string): string {
+  if (points.some((p) => p.id === actuel)) return actuel;
+  return points.length === 1 ? points[0]!.id : "";
+}
+
+export function withStop(trip: Points, row: WizardRow, stopId: string): WizardRow {
   return {
     ...row,
     stopId,
-    boardingPointId: garde ? row.boardingPointId : points.length === 1 ? points[0]!.id : "",
+    boardingPointId: choisir(boardingPoints(trip, stopId), row.boardingPointId),
+    dropoffPointId: choisir(dropoffPoints(trip, stopId), row.dropoffPointId),
   };
 }
 
-export function fareOf(trip: Pick<PublicTripDetail, "stops">, stopId: string): number {
-  return trip.stops.find((s) => s.id === stopId)?.fare ?? 0;
+/** Tarif d'un passager : celui du point choisi, sinon celui de l'arrêt. */
+export function fareOf(
+  trip: Voyage,
+  row: Pick<WizardRow, "stopId" | "boardingPointId" | "dropoffPointId">,
+): number {
+  const arret = trip.stops.find((s) => s.id === row.stopId);
+  if (!arret) return 0;
+  const point = trip.boarding_points.find(
+    (b) => b.stop_id === arret.id && [row.boardingPointId, row.dropoffPointId].includes(b.id),
+  );
+  return point?.fare ?? arret.fare;
 }
 
-/** Total des tarifs, acompte à payer maintenant, reste à payer le jour du départ. */
-export function totals(
-  trip: Pick<PublicTripDetail, "stops">,
-  rows: WizardRow[],
-  deposit: number,
-): { total: number; payNow: number; later: number } {
-  const fares = rows.map((r) => fareOf(trip, r.stopId));
-  return {
-    total: fares.reduce((n, f) => n + f, 0),
-    payNow: rows.length * deposit,
-    later: fares.reduce((n, price) => n + remainingToPay({ price, deposit, paid: 0 }), 0),
-  };
+/** Montant à payer pour tout le groupe. */
+export function totalOf(trip: Voyage, rows: WizardRow[]): number {
+  return rows.reduce((n, r) => n + fareOf(trip, r), 0);
 }
 
 /** Message à afficher sous chaque champ ; objet vide si la fiche est complète. */
 export type RowErrors = Partial<Record<keyof WizardRow, string>>;
 
 /** Erreurs de chaque fiche. */
-export function rowErrors(
-  trip: Pick<PublicTripDetail, "origin" | "boarding_points" | "stops">,
-  rows: WizardRow[],
-): RowErrors[] {
+export function rowErrors(trip: Voyage, rows: WizardRow[]): RowErrors[] {
   const vus = new Set<string>();
   return rows.map((r) => {
     const e: RowErrors = {};
     const nom = r.fullName.trim();
     if (nom.length < 2) e.fullName = "Saisissez le prénom et le nom.";
     if (!isValidPhone(normalizePhone(r.phone))) e.phone = "Saisissez un numéro à 9 chiffres.";
-    if (fareOf(trip, r.stopId) <= 0) {
+    if (fareOf(trip, r) <= 0) {
       e.stopId =
-        trip.origin === "Dakar" ? "Choisissez votre lieu de montée." : "Choisissez votre arrêt.";
-    } else if (!pointsForStop(trip, r.stopId).some((p) => p.id === r.boardingPointId)) {
-      e.boardingPointId = "Choisissez le point d'embarquement.";
+        trip.direction === "to_campus"
+          ? "Choisissez votre lieu d'embarquement."
+          : "Choisissez votre destination.";
+    } else {
+      if (!boardingPoints(trip, r.stopId).some((p) => p.id === r.boardingPointId)) {
+        e.boardingPointId = "Choisissez le point d'embarquement.";
+      }
+      const descente = dropoffPoints(trip, r.stopId);
+      if (descente.length > 0 && !descente.some((p) => p.id === r.dropoffPointId)) {
+        e.dropoffPointId = "Choisissez le point de descente.";
+      }
     }
     const cle = identityKey(r.phone, nom);
     if (!e.fullName && !e.phone && vus.has(cle)) {

@@ -1,9 +1,9 @@
 /**
  * Formes des données renvoyées par les fonctions SQL publiques
- * (supabase/migrations/20261224100009_lecture_publique.sql). Aucune donnée
+ * (supabase/migrations/20261225100018_fn_public_etudiant.sql). Aucune donnée
  * personnelle d'un passager n'y figure.
  */
-import type { Origin, PaymentMethod } from "./types";
+import type { Direction } from "./types";
 
 /** get_public_settings() */
 export interface PublicSettings {
@@ -26,14 +26,13 @@ export interface PublicSettings {
   whatsapp_phone: string | null;
   whatsapp_group_url: string | null;
   meeting_point_maps_url: string | null;
-  orange_money_number: string | null;
-  mixx_number: string | null;
   commitments_text: string | null;
   advantages_text: string | null;
   advantages_image_url: string | null;
   advantages_video_url: string | null;
-  deposit_amount: number;
-  /** Durée pendant laquelle une réservation non validée garde ses places. */
+  /** Paiement confirmé par Wave. Sinon, l'organisateur valide à la main. */
+  wave_auto: boolean;
+  /** Mode manuel : durée pendant laquelle une réservation non validée garde ses places. */
   booking_expiry_hours: number;
   max_seats_per_booker: number;
   gathering_hours: number;
@@ -43,9 +42,9 @@ export interface PublicSettings {
 
 /** Valeurs par défaut (identiques aux valeurs par défaut de la table). */
 export const DEFAULT_SETTINGS: PublicSettings = {
-  brand_name: "BOROM DAROU TRAVEL",
-  brand_suffix: "UASZ",
-  tagline: "Caravanes étudiantes",
+  brand_name: "BROM DAROU TRAVEL",
+  brand_suffix: "CARAVANE ETUDIANTES",
+  tagline: "Réservez par université",
   manager_last_name: null,
   manager_first_name: null,
   manager_role: null,
@@ -61,13 +60,11 @@ export const DEFAULT_SETTINGS: PublicSettings = {
   whatsapp_phone: null,
   whatsapp_group_url: null,
   meeting_point_maps_url: null,
-  orange_money_number: null,
-  mixx_number: null,
   commitments_text: null,
   advantages_text: null,
   advantages_image_url: null,
   advantages_video_url: null,
-  deposit_amount: 1500,
+  wave_auto: false,
   booking_expiry_hours: 4,
   max_seats_per_booker: 5,
   gathering_hours: 2,
@@ -75,7 +72,7 @@ export const DEFAULT_SETTINGS: PublicSettings = {
   whatsapp_enabled: false,
 };
 
-/** Nom complet affiché : « BOROM DAROU TRAVEL / UASZ ». */
+/** Nom complet affiché : « BROM DAROU TRAVEL / CARAVANE ETUDIANTES ». */
 export function fullBrand(s: Pick<PublicSettings, "brand_name" | "brand_suffix">): string {
   return s.brand_suffix ? `${s.brand_name} / ${s.brand_suffix}` : s.brand_name;
 }
@@ -87,12 +84,36 @@ export function whatsappPhone(
   return s.whatsapp_phone ?? s.contact_phone;
 }
 
+/** get_public_universities() : une université et ses lignes. */
+export interface PublicUniversity {
+  /** Dans l'adresse : /universites/kolda */
+  id: string;
+  name: string;
+  short_name: string;
+  city: string;
+  /** Faux : « indisponible pour l'instant ». */
+  is_open: boolean;
+  routes: PublicRoute[];
+  /** Nombre de départs ouverts à la réservation. */
+  open_trips: number;
+}
+
+export interface PublicRoute {
+  id: string;
+  /** Villes de l'aller, sans celle de l'université : ["Dakar", "Mbour"]. */
+  cities: string[];
+}
+
 /** get_public_trips() : un départ dans la liste. */
 export interface PublicTrip {
   id: string;
   bus_label: string;
   bus_number: number | null;
-  origin: Origin;
+  university: Pick<PublicUniversity, "id" | "name" | "short_name">;
+  route_id: string;
+  direction: Direction;
+  /** Villes dans l'ordre du voyage, université comprise : ["Dakar", "Mbour", "Kolda"]. */
+  cities: string[];
   departure_at: string;
   boarding_time: string;
   registration_closes_at: string;
@@ -105,15 +126,19 @@ export interface PublicStop {
   id: string;
   position: number;
   name: string;
-  /** 0 = tarif à renseigner : arrêt non réservable. */
   fare: number;
 }
 
 export interface PublicBoardingPoint {
   id: string;
-  /** Vide : lieu de départ commun (depuis Ziguinchor). */
+  /**
+   * Arrêt du point : on y monte à l'aller, on y descend au retour.
+   * Vide : lieu de rendez-vous de l'université (retour).
+   */
   stop_id: string | null;
   name: string;
+  /** Vide : le tarif de l'arrêt. */
+  fare: number | null;
   position: number;
 }
 
@@ -124,13 +149,18 @@ export interface PublicTripDetail extends PublicTrip {
   boarding_points: PublicBoardingPoint[];
 }
 
-/** Terminus : l'autre bout de la ligne. */
-export function terminusOf(origin: Origin): Origin {
-  return origin === "Dakar" ? "Ziguinchor" : "Dakar";
+/** « Dakar → Mbour → Kolda » */
+export function routeLabel(cities: string[]): string {
+  return cities.join(" → ");
 }
 
-export const METHOD_LABELS: Record<PaymentMethod, string> = {
-  wave: "Wave",
-  orange_money: "Orange Money",
-  mixx: "Mixx by Yas",
-};
+/** Les deux bouts du voyage : « Dakar → Kolda ». */
+export function endsLabel(cities: string[]): string {
+  return routeLabel([cities[0]!, cities.at(-1)!]);
+}
+
+/** Villes d'une ligne dans l'ordre du voyage, comme private.trip_cities. */
+export function travelCities(cities: string[], campus: string, direction: Direction): string[] {
+  const aller = [...cities, campus];
+  return direction === "to_campus" ? aller : aller.reverse();
+}

@@ -28,6 +28,8 @@ export const passengerInputSchema = z.object({
   phone: telephone,
   stopId: uuid,
   boardingPointId: uuid,
+  /** Au retour : lieu précis où l'on descend, si l'arrêt en a. */
+  dropoffPointId: uuid.nullable().default(null),
   fare: z.number().int().positive(),
 });
 
@@ -103,6 +105,7 @@ export function toReservePayload(
       phone: p.phone,
       stop_id: p.stopId,
       boarding_point_id: p.boardingPointId,
+      dropoff_point_id: p.dropoffPointId,
       fare: p.fare,
     })),
   };

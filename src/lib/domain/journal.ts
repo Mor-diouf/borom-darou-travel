@@ -10,7 +10,6 @@ const CHAMPS: Record<string, [string, (v: unknown) => string]> = {
   phone: ["Téléphone", (v) => formatPhone(String(v))],
   price: ["Tarif", (v) => formatMoneyShort(Number(v))],
   fare: ["Tarif", (v) => formatMoneyShort(Number(v))],
-  seat_no: ["Place", String],
   bus_label: ["Bus", String],
   capacity: ["Places", String],
   departure_at: ["Départ", (v) => formatShortDateTime(String(v))],
@@ -18,9 +17,11 @@ const CHAMPS: Record<string, [string, (v: unknown) => string]> = {
   payment_url: ["Lien de paiement", String],
   contact_phone: ["Téléphone", (v) => formatPhone(String(v))],
   whatsapp_phone: ["WhatsApp", (v) => formatPhone(String(v))],
-  orange_money_number: ["Orange Money", (v) => formatPhone(String(v))],
-  mixx_number: ["Mixx", (v) => formatPhone(String(v))],
-  deposit_amount: ["Acompte", (v) => formatMoneyShort(Number(v))],
+  wave_auto: ["Paiement automatique", (v) => (v ? "activé" : "arrêté")],
+  is_open: ["Réservations", (v) => (v ? "ouvertes" : "fermées")],
+  short_name: ["Sigle", String],
+  amount: ["Montant", (v) => formatMoneyShort(Number(v))],
+  transaction_id: ["Transaction Wave", String],
   booking_expiry_hours: ["Délai de validation", (v) => `${String(v)} h`],
   refuse_reason: ["Motif", String],
   cancel_reason: ["Motif", String],
@@ -32,11 +33,20 @@ export const ACTORS = { admin: "Équipe", passenger: "Étudiant", system: "Autom
 /** « Awa Diop, Fatou Sarr · Bus 1 » */
 export function journalSubject(e: JournalEntry): string {
   const uniques = (l: (string | null)[]) => [...new Set(l.filter(Boolean))];
-  // Les passagers d'abord : le nom des arrêts d'un nouveau voyage n'apprend rien.
+  // Sans les arrêts : leurs noms, dans un nouveau voyage, n'apprennent rien.
   const gens = uniques(
     e.changes
       .filter((c) =>
-        ["passengers", "bookings", "admins", "refunds", "passenger_moves"].includes(c.table),
+        [
+          "passengers",
+          "bookings",
+          "admins",
+          "refunds",
+          "passenger_moves",
+          "wave_payments",
+          "universities",
+          "routes",
+        ].includes(c.table),
       )
       .map((c) => c.name),
   );

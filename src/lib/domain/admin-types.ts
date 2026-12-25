@@ -1,9 +1,9 @@
 /**
  * Formes des données de l'administration
- * (supabase/migrations/20261224100012_fn_admin.sql et …100014_admin_listes.sql).
+ * (supabase/migrations/20261225100019_fn_admin_lignes.sql et …100020_wave.sql).
  */
 import type { StatusCode } from "./status";
-import type { AdminRole, Origin, PaymentMethod } from "./types";
+import type { AdminRole, Direction } from "./types";
 
 /** Le compte connecté (table admins). */
 export interface AdminProfile {
@@ -13,12 +13,72 @@ export interface AdminProfile {
   is_active: boolean;
 }
 
+/** Table universities. */
+export interface University {
+  id: string;
+  position: number;
+  name: string;
+  short_name: string;
+  city: string;
+  is_open: boolean;
+  /** Lieux de rendez-vous au retour ; vide : le nom de l'université. */
+  campus_points: string[];
+}
+
+/** Table routes : une ligne, avec ses arrêts et ses tarifs dans l'ordre de l'aller. */
+export interface Route {
+  id: string;
+  university_id: string;
+  position: number;
+  /** Sans l'université : ["Dakar", "Mbour"]. */
+  cities: string[];
+  boarding_time_to: string;
+  boarding_time_from: string;
+  stops: RouteStop[];
+  /** À renvoyer en modifiant, pour ne pas écraser le travail d'un autre admin. */
+  version: number;
+}
+
+export interface RouteStop {
+  name: string;
+  /** 0 = à renseigner : l'arrêt n'est pas réservable. */
+  fare: number;
+  points: {
+    name: string;
+    /** Vide : le tarif de l'arrêt. */
+    fare: number | null;
+  }[];
+}
+
+/** Vue admin_wave_alerts : argent reçu, mais réservation non validée. */
+export interface WaveAlert {
+  id: string;
+  booking_id: string;
+  amount: number;
+  /** Code « BDT_… » de la raison. */
+  problem: string;
+  paid_at: string;
+  transaction_id: string | null;
+  booker_name: string;
+  booker_phone: string;
+  trip_id: string;
+  bus_label: string;
+  departure_at: string;
+  passenger_id: string;
+}
+
 /** Vue admin_trips : un voyage, avec ses places et ses montants. */
 export interface AdminTrip {
   id: string;
   bus_label: string;
   bus_number: number | null;
-  origin: Origin;
+  route_id: string;
+  direction: Direction;
+  university_id: string;
+  /** Sigle : « UASZ ». */
+  university: string;
+  /** Villes dans l'ordre du voyage, université comprise. */
+  cities: string[];
   departure_at: string;
   boarding_time: string;
   registration_closes_at: string;
@@ -36,9 +96,9 @@ export interface AdminTrip {
   boarded: number;
   expired: number;
   free_seats: number;
-  /** Acomptes reçus, moins les remboursements. */
+  /** Montants reçus, moins les remboursements. */
   received: number;
-  /** Reste à encaisser le jour du départ. */
+  /** Reste à encaisser : tarif augmenté après le paiement, ancien acompte. */
   to_collect: number;
 }
 
@@ -52,7 +112,6 @@ export interface AdminPassenger {
   status: StatusCode;
   expires_at: string;
   price: number;
-  deposit_amount: number;
   paid_amount: number;
   remaining: number;
   refunded: number;
@@ -61,7 +120,8 @@ export interface AdminPassenger {
   stop_position: number;
   boarding_point_id: string;
   boarding_point: string;
-  seat_no: number | null;
+  dropoff_point_id: string | null;
+  dropoff_point: string | null;
   confirmed_at: string | null;
   refuse_reason: string | null;
   cancelled_at: string | null;
@@ -70,13 +130,16 @@ export interface AdminPassenger {
   created_at: string;
   bus_label: string;
   bus_number: number | null;
-  origin: Origin;
+  direction: Direction;
   departure_at: string;
+  university_id: string;
+  university: string;
   booker_name: string;
   booker_phone: string;
-  payment_method: PaymentMethod | null;
   payer_phone: string | null;
   payment_reference: string | null;
+  /** Payé et confirmé par Wave : numéro de la transaction. */
+  wave_transaction: string | null;
   /** La référence figure aussi sur une autre réservation : simple avertissement. */
   reference_reused: boolean;
   /** Nom, numéros et référence, sans accents ni majuscules (recherche). */
@@ -109,13 +172,12 @@ export type TicketCheck =
       passenger_id: string;
       full_name: string;
       phone: string;
-      seat_no: number | null;
       boarded_at: string | null;
       remaining: number;
       stop: string;
       boarding_point: string;
       trip_id: string;
       bus_label: string;
-      origin: Origin;
+      cities: string[];
       departure_at: string;
     };

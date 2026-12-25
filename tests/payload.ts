@@ -3,13 +3,14 @@ import { randomUUID } from "node:crypto";
 
 import type { PublicTripDetail } from "@/lib/domain/public-types";
 import { reservationInputSchema, toReservePayload } from "@/lib/domain/schemas/reservation";
+import { boardingPoints, dropoffPoints } from "@/lib/domain/wizard";
 
 export interface Passager {
   nom: string;
   tel: string;
   /** Kaolack par défaut. */
   arret?: string;
-  /** Le premier point qui convient par défaut. */
+  /** Point de l'arrêt : montée à l'aller, descente au retour. Le premier par défaut. */
   point?: string;
 }
 
@@ -25,17 +26,18 @@ export function reservePayload(fiche: PublicTripDetail, passagers: Passager[]) {
     collectiveConsent: passagers.length > 1,
     passengers: passagers.map((p) => {
       const arret = fiche.stops.find((s) => s.name === (p.arret ?? "Kaolack"))!;
-      const point = fiche.boarding_points.find(
-        (b) =>
-          b.stop_id === (fiche.origin === "Dakar" ? arret.id : null) &&
-          (!p.point || b.name === p.point),
-      )!;
+      const montees = boardingPoints(fiche, arret.id);
+      const descentes = dropoffPoints(fiche, arret.id);
+      const choisi = [...montees, ...descentes].find((b) => b.name === p.point);
+      const montee = montees.find((b) => b === choisi) ?? montees[0]!;
+      const descente = descentes.find((b) => b === choisi) ?? descentes[0];
       return {
         fullName: p.nom,
         phone: p.tel,
         stopId: arret.id,
-        boardingPointId: point.id,
-        fare: arret.fare,
+        boardingPointId: montee.id,
+        dropoffPointId: descente?.id ?? null,
+        fare: (descente ?? montee).fare ?? arret.fare,
       };
     }),
   });

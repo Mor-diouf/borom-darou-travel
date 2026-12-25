@@ -63,7 +63,7 @@ describe("expiration (16)", () => {
       {
         channel: "push",
         kind: "booking_expired",
-        body: "Votre réservation a expiré faute de validation. Si vous avez payé, contactez l'organisateur.",
+        body: "Votre réservation a expiré. Si vous avez payé, contactez l'organisateur.",
       },
     ]);
   });

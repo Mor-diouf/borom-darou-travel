@@ -1,15 +1,15 @@
 /** Fichier Excel des passagers. La bibliothèque n'est téléchargée qu'au clic. */
 import type { AdminPassenger, AdminTrip } from "./domain/admin-types";
 import { formatPhone } from "./domain/identity";
-import { terminusOf } from "./domain/public-types";
+import { routeLabel } from "./domain/public-types";
 import { formatLongDateTime } from "./domain/time";
 
 type Cellule = string | number | null;
 
 /** Colonnes de la liste. La version chauffeur n'a aucun montant. */
 export function listColumns(montants: boolean): string[] {
-  const base = ["N°", "Nom", "Téléphone", "Arrêt", "Embarquement", "Place"];
-  return montants ? [...base, "Tarif", "Acompte", "Reste à encaisser"] : base;
+  const base = ["N°", "Nom", "Téléphone", "Arrêt", "Embarquement", "Descente"];
+  return montants ? [...base, "Tarif", "Payé", "Reste à encaisser"] : base;
 }
 
 /** Passagers validés, dans l'ordre de la route puis par nom. */
@@ -25,7 +25,7 @@ export function listRows(passengers: AdminPassenger[], montants: boolean): Cellu
       formatPhone(p.phone),
       p.stop,
       p.boarding_point,
-      p.seat_no,
+      p.dropoff_point,
       ...(montants ? [p.price, p.paid_amount, p.remaining] : []),
     ]);
 }
@@ -47,7 +47,7 @@ export async function exporterExcel(
     v === null ? null : typeof v === "number" && colonne >= 6 ? nombre(v) : { value: v };
   const total = (lignes: Cellule[][], colonne: number) =>
     lignes.reduce((n, l) => n + Number(l[colonne]), 0);
-  const largeurs = [5, 30, 15, 20, 30, 8, 12, 12, 18].map((width) => ({ width }));
+  const largeurs = [5, 30, 15, 20, 30, 30, 12, 12, 18].map((width) => ({ width }));
 
   const contenu = bus.map(({ trip, passengers }) => ({
     trip,
@@ -60,7 +60,7 @@ export async function exporterExcel(
     stickyRowsCount: 3,
     columns: largeurs.slice(0, listColumns(montants).length),
     data: [
-      [{ value: `${trip.bus_label} · ${trip.origin} → ${terminusOf(trip.origin)}`, ...gras }],
+      [{ value: `${trip.bus_label} · ${trip.university} · ${routeLabel(trip.cities)}`, ...gras }],
       [{ value: formatLongDateTime(trip.departure_at) }],
       listColumns(montants).map((value) => ({ value, ...titre })),
       ...lignes.map((l) => l.map(cellule)),
@@ -84,7 +84,7 @@ export async function exporterExcel(
       stickyRowsCount: 1,
       columns: [30, 14, 18, 20].map((width) => ({ width })),
       data: [
-        ["Bus", "Passagers", "Acomptes", "Reste à encaisser"].map((value) => ({ value, ...titre })),
+        ["Bus", "Passagers", "Payé", "Reste à encaisser"].map((value) => ({ value, ...titre })),
         ...contenu.map(({ trip, lignes }) => [
           { value: trip.bus_label },
           nombre(lignes.length),
