@@ -456,6 +456,13 @@
     },
   },
 
+  // Paiement Wave. « verify_jwt: false » : Wave n'a pas de compte Supabase (sa signature
+  // est vérifiée par la fonction), et un étudiant non plus (son jeton de « Mes billets » l'est).
+  "functions": {
+    "wave-checkout": { "verify_jwt": false },
+    "wave-webhook": { "verify_jwt": false },
+  },
+
   "edge_runtime": {
     "enabled": true,
     // Supported request policies: `oneshot`, `per_worker`.
