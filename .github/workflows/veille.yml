@@ -1,0 +1,39 @@
+# Une fois par jour : le site et sa base répondent-ils ?
+# - Sur son plan gratuit, Supabase met en pause une base restée 7 jours sans visite :
+#   cet appel l'évite.
+# - En cas de panne, GitHub envoie un e-mail au propriétaire du dépôt.
+# L'adresse et la clé ci-dessous sont publiques : elles sont visibles dans le site.
+name: Veille quotidienne
+
+on:
+  schedule:
+    - cron: "17 6 * * *" # 6 h 17 à Dakar
+  workflow_dispatch: # bouton « Run workflow »
+
+permissions: {}
+
+jobs:
+  veille:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SITE: https://borom-darou-travel.vercel.app
+      BASE: https://xwdyqrbydqqprsewmmfu.supabase.co
+      CLE: sb_publishable_vHHC9YEpuIeBrCyrdQZm_g_6vHtH7gX
+    steps:
+      - name: La base répond
+        run: |
+          curl --fail --silent --show-error --retry 3 --retry-all-errors --max-time 30 \
+            -X POST "$BASE/rest/v1/rpc/get_public_universities" \
+            -H "apikey: $CLE" -H "Content-Type: application/json" -d '{}' \
+            | grep --quiet '"ziguinchor"'
+      - name: Les notifications répondent
+        run: |
+          curl --fail --silent --show-error --retry 3 --retry-all-errors --max-time 30 \
+            -X POST "$BASE/functions/v1/notifications" \
+            -H "apikey: $CLE" -H "Content-Type: application/json" -d '{"action":"cle"}' \
+            | grep --quiet '"ok":true'
+      - name: Le site répond
+        run: |
+          curl --fail --silent --show-error --retry 3 --retry-all-errors --max-time 30 "$SITE" \
+            | grep --quiet 'BROM DAROU TRAVEL'
