@@ -11,7 +11,7 @@ import { useSettings } from "@/hooks/useSettings";
 import { looksLikeCode, normalizeCode } from "@/lib/domain/codes";
 import { isValidPhone, normalizePhone } from "@/lib/domain/identity";
 import { isNative } from "@/lib/native";
-import { passengerRpc } from "@/lib/rpc";
+import { notificationsRpc, passengerRpc } from "@/lib/rpc";
 import { KEYS, read } from "@/lib/storage";
 
 /** Ouvrir « Mes billets » avec le numéro du réservataire et son code. */
@@ -32,6 +32,9 @@ export function LoginForm({ expired }: { expired: boolean }) {
         p_app: isNative,
       }),
     onSuccess: ({ session }) => openSession(session),
+  });
+  const renvoyer = useMutation({
+    mutationFn: () => notificationsRpc("oublie", { telephone: normalizePhone(phone) }),
   });
 
   return (
@@ -98,8 +101,38 @@ export function LoginForm({ expired }: { expired: boolean }) {
       </form>
       <div className="space-y-3 border-t border-[#e6eef6] pt-4">
         <p className="leading-snug">
-          <strong>Code perdu ?</strong> Contactez l&apos;organisateur.
+          <strong>Code perdu ?</strong>{" "}
+          {settings.whatsapp_enabled
+            ? "Saisissez votre numéro ci-dessus : un nouveau code arrive sur WhatsApp."
+            : "Contactez l'organisateur."}
         </p>
+        {settings.whatsapp_enabled && (
+          <>
+            {renvoyer.isSuccess ? (
+              <Notice tone="success" role="status" title="Regardez vos messages WhatsApp">
+                Si ce numéro a une réservation à venir, son nouveau code arrive. L&apos;ancien ne
+                marchera plus.
+              </Notice>
+            ) : (
+              <Button
+                variant="outline"
+                block
+                disabled={renvoyer.isPending || !telephoneOk}
+                onClick={() => renvoyer.mutate()}
+              >
+                {renvoyer.isPending ? "Envoi…" : "Recevoir un nouveau code"}
+              </Button>
+            )}
+            {renvoyer.isError && (
+              <Notice tone="error" role="alert">
+                {renvoyer.error.message}
+              </Notice>
+            )}
+            <p className="text-[15px] leading-snug text-muted-foreground">
+              Rien reçu ? Contactez l&apos;organisateur.
+            </p>
+          </>
+        )}
         <ContactButtons
           settings={settings}
           message="Bonjour, j'ai perdu le code de ma réservation. "

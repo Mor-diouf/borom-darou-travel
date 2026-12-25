@@ -16,6 +16,7 @@ type Reglages = Pick<
   | "max_seats_per_booker"
   | "gathering_hours"
   | "notice_hours"
+  | "whatsapp_enabled"
 >;
 
 export function guideSteps(s: Reglages): { title: string; text: string }[] {
@@ -35,8 +36,8 @@ export function guideSteps(s: Reglages): { title: string; text: string }[] {
     {
       title: "Recevez votre billet",
       text: s.wave_auto
-        ? "Wave confirme le paiement tout seul : votre billet apparaît aussitôt dans « Mes billets », même sans réseau ensuite."
-        : "L'organisateur vérifie le paiement sur son compte Wave, puis valide votre réservation. Votre billet apparaît alors dans « Mes billets », même sans réseau ensuite.",
+        ? "Wave confirme le paiement tout seul : votre billet apparaît aussitôt dans « Mes billets », même sans réseau ensuite. Vous pouvez aussi l'enregistrer en image ou l'envoyer."
+        : "L'organisateur vérifie le paiement sur son compte Wave, puis valide votre réservation. Votre billet apparaît alors dans « Mes billets », même sans réseau ensuite. Vous pouvez aussi l'enregistrer en image ou l'envoyer.",
     },
     {
       title: "Voyagez",
@@ -68,8 +69,9 @@ export function guideQuestions(s: Reglages): { question: string; answer: string 
     },
     {
       question: "J'ai perdu mon code.",
-      answer:
-        "Contactez l'organisateur avec le numéro de téléphone utilisé pour réserver. Il vous donnera un nouveau code.",
+      answer: s.whatsapp_enabled
+        ? "Dans « Mes billets », saisissez votre numéro, puis appuyez sur « Recevoir un nouveau code » : il arrive sur WhatsApp, et l'ancien ne marche plus."
+        : "Contactez l'organisateur avec le numéro de téléphone utilisé pour réserver. Il vous donnera un nouveau code.",
     },
     {
       question: "Comment choisir ma place dans le bus ?",

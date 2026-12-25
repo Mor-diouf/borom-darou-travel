@@ -1,5 +1,5 @@
 /** Petits éléments communs aux pages de l'administration. */
-import { MessageCircle, Phone } from "lucide-react";
+import { CircleCheck, CircleX, MessageCircle, Phone } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { ButtonAnchor } from "@/components/ui/button";
@@ -83,6 +83,41 @@ export function CallButtons({ phone, message }: { phone: string; message: string
         <MessageCircle aria-hidden /> WhatsApp
       </ButtonAnchor>
     </div>
+  );
+}
+
+/** État d'un service relié : vert, ou orange tant qu'il ne l'est pas. */
+export function StatePill({ on, children }: { on: boolean; children: ReactNode }) {
+  return (
+    <span
+      className={cn(
+        "rounded-full px-3 py-1 text-sm font-bold",
+        on ? "bg-success-soft text-success" : "bg-warning-soft text-warning",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** Résultat d'une vérification, point par point. `detail` : ce qui manque. */
+export function Checks({ items }: { items: { ok: boolean; name: string; detail: string }[] }) {
+  return (
+    <ul className="space-y-1.5">
+      {items.map(({ ok, name, detail }) => (
+        <li key={name} className="flex items-center gap-2">
+          {ok ? (
+            <CircleCheck aria-label="Prêt" className="size-5 shrink-0 text-success" />
+          ) : (
+            <CircleX aria-label="À corriger" className="size-5 shrink-0 text-destructive" />
+          )}
+          <span>
+            {name}
+            {!ok && <strong> : {detail}</strong>}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

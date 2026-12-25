@@ -49,7 +49,7 @@ export const ERROR_MESSAGES = {
   BDT_AMOUNT_MISMATCH: "Le montant payé ne correspond pas au montant de la réservation.",
 
   // Notifications et WhatsApp
-  BDT_PUSH_UNAVAILABLE: "Les notifications ne répondent pas pour le moment. Réessayez plus tard.",
+  BDT_PUSH_UNAVAILABLE: "Le service d'envoi ne répond pas pour le moment. Réessayez plus tard.",
   BDT_WHATSAPP_OFF: "L'envoi par WhatsApp n'est pas activé. Contactez l'organisateur.",
 
   // Voyages et lignes (administration)

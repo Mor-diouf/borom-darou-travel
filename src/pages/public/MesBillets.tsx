@@ -4,14 +4,21 @@ import { useState } from "react";
 import { CodeCard } from "@/components/booking/code-card";
 import { BookingCard } from "@/components/tickets/booking-card";
 import { LoginForm } from "@/components/tickets/login-form";
+import { PushCard } from "@/components/tickets/push-card";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Notice } from "@/components/ui/notice";
 import { Sheet } from "@/components/ui/sheet";
-import { closeSession, isSessionOver, useBookings, useNewBookings } from "@/hooks/useBookings";
+import {
+  closeSession,
+  isSessionOver,
+  useBookings,
+  useLiveBookings,
+  useNewBookings,
+} from "@/hooks/useBookings";
 import { useNow } from "@/hooks/useNow";
 import { usePageTitle } from "@/hooks/usePageTitle";
-import { isCurrent } from "@/lib/domain/booking-view";
+import { bookingStatus, isCurrent } from "@/lib/domain/booking-view";
 import { formatDay, formatTime } from "@/lib/domain/time";
 
 /** Réservations et billets de l'étudiant, lisibles même sans réseau. */
@@ -25,6 +32,8 @@ export function MesBillets() {
   const connexion = !session || finie;
   const enCours = bookings?.filter((b) => isCurrent(b, now)) ?? [];
   const passees = bookings?.filter((b) => !isCurrent(b, now)) ?? [];
+  const enAttente = enCours.filter((b) => bookingStatus(b, now) === "pending").map((b) => b.id);
+  useLiveBookings(connexion ? [] : enCours.map((b) => b.id));
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4 md:space-y-5">
@@ -67,6 +76,8 @@ export function MesBillets() {
       {enCours.map((b) => (
         <BookingCard key={b.id} booking={b} now={now} />
       ))}
+
+      {!connexion && enAttente.length > 0 && <PushCard bookingIds={enAttente} />}
 
       {bookings && enCours.length === 0 && !connexion && (
         <Card className="flex flex-col items-center gap-3 py-10 text-center">

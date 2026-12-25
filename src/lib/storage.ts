@@ -11,9 +11,14 @@ export const KEYS = {
   session: "bdt.session",
   bookings: "bdt.billets",
   codes: "bdt.codes",
+  /** Présent : ce téléphone est prévenu quand les billets sont prêts (hooks/usePush.ts). */
+  push: "bdt.notifications",
 } as const;
 
-type Key = (typeof KEYS)[keyof typeof KEYS];
+/** La même chose pour l'équipe. À part : « Mes billets » ne doit pas l'effacer. */
+export const ADMIN_PUSH = "bdt.admin.notifications";
+
+type Key = (typeof KEYS)[keyof typeof KEYS] | typeof ADMIN_PUSH;
 
 const abonnes = new Set<() => void>();
 

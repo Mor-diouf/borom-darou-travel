@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { Camera, ChevronRight, ExternalLink, History, MapPin } from "lucide-react";
-import { useState } from "react";
+import { Bell, Camera, ChevronRight, ExternalLink, History, MapPin } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 
 import { ActionError, PageHead } from "@/components/admin/parts";
@@ -33,47 +33,40 @@ export function Reglages() {
     queryFn: () =>
       lire<AdminProfile[]>(supabase.from("admins").select().order("role").order("display_name")),
   });
-  const ligne =
-    "flex min-h-16 items-center gap-3 px-5 py-3 hover:bg-sky-50 [&>svg]:size-5 [&>svg]:shrink-0 [&>svg]:text-orange-700";
   return (
     <>
       <PageHead title="Réglages" />
-      {isOwner ? (
-        <nav
-          aria-label="Réglages"
-          className="divide-y divide-[#e6eef6] overflow-hidden rounded-[20px] bg-white shadow-card"
-        >
-          <Link to="/admin/lignes" className={ligne}>
-            <MapPin aria-hidden />
-            <span className="min-w-0 flex-1 leading-snug">
-              <strong className="block">Arrêts et tarifs</strong>
-              <span className="text-sm text-muted-foreground">
-                Universités, trajets, points d&apos;embarquement, prix
-              </span>
-            </span>
-            <ChevronRight aria-hidden />
-          </Link>
-          {Object.entries(SECTIONS).map(([cle, s]) => (
-            <Link key={cle} to={`/admin/reglages/${cle}`} className={ligne}>
-              <span className="min-w-0 flex-1 leading-snug">
-                <strong className="block">{s.title}</strong>
-                <span className="text-sm text-muted-foreground">{s.text}</span>
-              </span>
-              <ChevronRight aria-hidden />
-            </Link>
-          ))}
-          <Link to="/admin/reglages/journal" className={ligne}>
-            <History aria-hidden />
-            <span className="min-w-0 flex-1 leading-snug">
-              <strong className="block">Journal</strong>
-              <span className="text-sm text-muted-foreground">Qui a fait quoi, et quand</span>
-            </span>
-            <ChevronRight aria-hidden />
-          </Link>
-        </nav>
-      ) : (
-        <Notice tone="info">Les réglages sont réservés au responsable.</Notice>
-      )}
+      <nav
+        aria-label="Réglages"
+        className="divide-y divide-[#e6eef6] overflow-hidden rounded-[20px] bg-white shadow-card"
+      >
+        <Ligne
+          to="/admin/reglages/notifications"
+          icon={<Bell aria-hidden />}
+          title="Notifications"
+          text={isOwner ? "Sur cet appareil, et par WhatsApp" : "Être prévenu sur cet appareil"}
+        />
+        {isOwner && (
+          <>
+            <Ligne
+              to="/admin/lignes"
+              icon={<MapPin aria-hidden />}
+              title="Arrêts et tarifs"
+              text="Universités, trajets, points d'embarquement, prix"
+            />
+            {Object.entries(SECTIONS).map(([cle, s]) => (
+              <Ligne key={cle} to={`/admin/reglages/${cle}`} title={s.title} text={s.text} />
+            ))}
+            <Ligne
+              to="/admin/reglages/journal"
+              icon={<History aria-hidden />}
+              title="Journal"
+              text="Qui a fait quoi, et quand"
+            />
+          </>
+        )}
+      </nav>
+      {!isOwner && <Notice tone="info">Les autres réglages sont réservés au responsable.</Notice>}
       <Card className="space-y-3">
         <SectionTitle>L&apos;équipe</SectionTitle>
         <Loaded query={equipe}>
@@ -98,6 +91,22 @@ export function Reglages() {
         <ExternalLink aria-hidden className="size-5" /> Voir le site
       </Link>
     </>
+  );
+}
+
+function Ligne(p: { to: string; icon?: ReactNode; title: string; text: string }) {
+  return (
+    <Link
+      to={p.to}
+      className="flex min-h-16 items-center gap-3 px-5 py-3 hover:bg-sky-50 [&>svg]:size-5 [&>svg]:shrink-0 [&>svg]:text-orange-700"
+    >
+      {p.icon}
+      <span className="min-w-0 flex-1 leading-snug">
+        <strong className="block">{p.title}</strong>
+        <span className="text-sm text-muted-foreground">{p.text}</span>
+      </span>
+      <ChevronRight aria-hidden />
+    </Link>
   );
 }
 

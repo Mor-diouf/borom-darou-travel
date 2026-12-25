@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "BROM DAROU TRAVEL / CARAVANE ETUDIANTES",
+  "short_name": "BROM DAROU",
+  "description": "Caravanes étudiantes par université : réservez votre place et retrouvez vos billets.",
+  "lang": "fr",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#062859",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

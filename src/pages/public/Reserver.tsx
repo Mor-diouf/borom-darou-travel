@@ -32,7 +32,7 @@ import {
 import { formatTime } from "@/lib/domain/time";
 import { emptyRow, fareOf, rowErrors, totalOf, type WizardRow } from "@/lib/domain/wizard";
 import { isNative } from "@/lib/native";
-import { passengerRpc, RpcError } from "@/lib/rpc";
+import { notificationsRpc, passengerRpc, RpcError } from "@/lib/rpc";
 import { KEYS, read } from "@/lib/storage";
 
 /** Réservation : les passagers, le résumé, puis la page de paiement. */
@@ -117,6 +117,11 @@ function Assistant({ trip }: { trip: PublicTripDetail }) {
     onSuccess: (reponse) => {
       openSession(reponse.session);
       keepNewBooking(reponse);
+      if (settings.whatsapp_enabled) {
+        // Le code est aussi affiché : si l'envoi échoue, rien n'est perdu.
+        const { session, booking_id, code } = reponse;
+        void notificationsRpc("code", { session, booking_id, code }).catch(() => undefined);
+      }
       brouillons.delete(trip.id);
       void navigate(`/paiement/${reponse.booking_id}`, { replace: true });
     },

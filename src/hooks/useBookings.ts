@@ -1,8 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 
 import type { MyBooking, ReserveResult } from "@/lib/domain/booking-types";
+import { unsubscribePush } from "@/lib/push";
 import { passengerRpc, RpcError } from "@/lib/rpc";
-import { KEYS, read, useStored, write } from "@/lib/storage";
+import { ADMIN_PUSH, KEYS, read, useStored, write } from "@/lib/storage";
+import { supabase } from "@/lib/supabase";
 
 interface Cache {
   /** Heure de la dernière lecture réussie. */
@@ -50,9 +53,13 @@ export function useNewBookings(): NewBookings {
 /** « Se déconnecter » : plus rien ne reste sur l'appareil. */
 export function closeSession(): void {
   const p_session = read<string>(KEYS.session);
+  const p_device_token = read<string>(KEYS.push);
   // Sans attendre la réponse : hors connexion, l'appareil est quand même vidé.
-  if (p_session) void passengerRpc("passenger_logout", { p_session }).catch(() => undefined);
+  if (p_session) {
+    void passengerRpc("passenger_logout", { p_session, p_device_token }).catch(() => undefined);
+  }
   Object.values(KEYS).forEach((key) => write(key, null));
+  if (p_device_token && !read(ADMIN_PUSH)) void unsubscribePush().catch(() => undefined);
 }
 
 /** Le jeton n'est plus valable : il faut saisir à nouveau le numéro et le code. */
@@ -90,4 +97,24 @@ export function useBookings() {
     error: query.error,
     refetch: query.refetch,
   };
+}
+
+/**
+ * En direct : dès qu'une de ces réservations change, la base envoie un signal vide
+ * (aucun nom, aucun montant) et les fiches sont relues. Si le signal se perd, la
+ * lecture toutes les 30 secondes suffit.
+ */
+export function useLiveBookings(ids: string[]): void {
+  const queryClient = useQueryClient();
+  const liste = ids.join();
+  useEffect(() => {
+    if (!liste) return;
+    const relire = () => void queryClient.invalidateQueries({ queryKey: ["bookings"] });
+    const canaux = liste
+      .split(",")
+      .map((id) =>
+        supabase.channel(`booking:${id}`).on("broadcast", { event: "change" }, relire).subscribe(),
+      );
+    return () => canaux.forEach((canal) => void supabase.removeChannel(canal));
+  }, [liste, queryClient]);
 }

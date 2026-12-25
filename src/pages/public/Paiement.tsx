@@ -9,10 +9,11 @@ import { PaymentChoice } from "@/components/booking/payment-choice";
 import { PaymentInfoForm } from "@/components/booking/payment-info-form";
 import { Stepper } from "@/components/booking/stepper";
 import { BookingCard } from "@/components/tickets/booking-card";
+import { PushCard } from "@/components/tickets/push-card";
 import { Button, ButtonAnchor, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Notice } from "@/components/ui/notice";
-import { useBookings, useNewBookings } from "@/hooks/useBookings";
+import { useBookings, useLiveBookings, useNewBookings } from "@/hooks/useBookings";
 import { useNow } from "@/hooks/useNow";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { useSettings } from "@/hooks/useSettings";
@@ -40,6 +41,7 @@ export function Paiement() {
   const now = useNow();
   const { bookings, session, error } = useBookings();
   const nouvelle = useNewBookings()[id];
+  useLiveBookings(session ? [id] : []);
 
   const booking = bookings?.find((b) => b.id === id);
   // Juste après la réservation, les fiches ne sont pas encore lues : la réponse
@@ -108,6 +110,7 @@ export function Paiement() {
 
       {nouvelle && <CodeCard bookingId={id} code={nouvelle.code} />}
       {paiement && booking && !settings.wave_auto && <PaymentInfoForm booking={booking} />}
+      {paiement && <PushCard bookingIds={[id]} />}
 
       {paiement && (
         <Card>

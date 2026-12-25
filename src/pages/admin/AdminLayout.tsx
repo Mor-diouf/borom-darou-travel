@@ -27,9 +27,11 @@ import {
 } from "@/hooks/useAdmin";
 import { useOnline } from "@/hooks/useOnline";
 import { usePageTitle } from "@/hooks/usePageTitle";
+import { stopAdminPush, useRenewPush } from "@/hooks/usePush";
 import { useSettings } from "@/hooks/useSettings";
 import type { AdminProfile } from "@/lib/domain/admin-types";
 import { initials } from "@/lib/domain/admin-view";
+import { ADMIN_PUSH } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 
 import { Connexion } from "./Connexion";
@@ -63,6 +65,13 @@ export function AdminLayout() {
     },
     [queryClient],
   );
+  /** Bouton « Se déconnecter » : cet appareil ne doit plus être prévenu non plus. */
+  const seDeconnecter = async () => {
+    // Trois secondes au plus : sans réseau, on sort quand même.
+    await Promise.race([stopAdminPush(), new Promise((ok) => setTimeout(ok, 3000))]);
+    quitter(null);
+  };
+  // Après une longue inactivité, en revanche, les notifications continuent.
   const expirer = useCallback(
     () => quitter("Vous avez été déconnecté après une longue inactivité."),
     [quitter],
@@ -73,7 +82,7 @@ export function AdminLayout() {
   if (profil) {
     return (
       <AdminContext value={profil}>
-        <Cadre profil={profil} onQuit={() => quitter(null)} />
+        <Cadre profil={profil} onQuit={() => void seDeconnecter()} />
         <Toaster />
         <Sheet
           open={bientot}
@@ -98,7 +107,7 @@ export function AdminLayout() {
           {error?.message ?? "Ce compte ne fait pas partie de l'équipe."}
         </Notice>
         {error && <Button onClick={() => void refetch()}>Réessayer</Button>}
-        <Button variant="outline" onClick={() => quitter(null)}>
+        <Button variant="outline" onClick={() => void seDeconnecter()}>
           Se déconnecter
         </Button>
       </main>
@@ -116,6 +125,7 @@ function Cadre({ profil, onQuit }: { profil: AdminProfile; onQuit: () => void })
   const enLigne = useOnline();
   const { title, back } = (useMatches().at(-1)?.handle ?? { title: "" }) as AdminHandle;
   usePageTitle(title);
+  useRenewPush(ADMIN_PUSH, profil.user_id);
   // Paiement automatique : seuls les cas particuliers demandent un geste.
   const auto = useSettings().wave_auto;
   const attente = useToValidate("pending").data?.length ?? 0;

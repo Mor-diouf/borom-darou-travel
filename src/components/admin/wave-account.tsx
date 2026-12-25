@@ -1,13 +1,12 @@
 import { useMutation } from "@tanstack/react-query";
-import { CircleCheck, CircleX } from "lucide-react";
 
+import { ActionError, Checks, StatePill } from "@/components/admin/parts";
 import { Button, ButtonAnchor } from "@/components/ui/button";
 import { Card, SectionTitle } from "@/components/ui/card";
 import { Notice } from "@/components/ui/notice";
 import { useAdminAction } from "@/hooks/useAdmin";
 import { wavePaymentUrl } from "@/lib/domain/amounts";
 import { adminRpc, waveRpc } from "@/lib/rpc";
-import { cn } from "@/lib/utils";
 
 /** Réponse de « tester » (supabase/functions/_shared/checkout.ts). */
 interface Essai {
@@ -34,28 +33,19 @@ export function WaveAccount({ auto, link }: { auto: boolean; link: string | null
   const points = r && [
     {
       ok: r.cle === "ok",
-      nom: "Clé du compte Wave",
-      detail: r.cle === "refusee" ? "refusée par Wave" : r.cle === "absente" ? "absente" : null,
+      name: "Clé du compte Wave",
+      detail: r.cle === "refusee" ? "refusée par Wave" : "absente",
     },
-    {
-      ok: r.webhook,
-      nom: "Messages de Wave (webhook)",
-      detail: r.webhook ? null : "secret absent",
-    },
-    { ok: r.site, nom: "Adresse du site", detail: r.site ? null : "absente ou sans https://" },
+    { ok: r.webhook, name: "Messages de Wave (webhook)", detail: "secret absent" },
+    { ok: r.site, name: "Adresse du site", detail: "absente ou sans https://" },
   ];
   return (
     <Card className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <SectionTitle>Compte Wave</SectionTitle>
-        <span
-          className={cn(
-            "rounded-full px-3 py-1 text-sm font-bold",
-            auto ? "bg-success-soft text-success" : "bg-warning-soft text-warning",
-          )}
-        >
+        <StatePill on={auto}>
           {auto ? "Relié : paiement automatique" : "Validation manuelle"}
-        </span>
+        </StatePill>
       </div>
       <p className="leading-snug text-muted-foreground">
         {auto
@@ -72,33 +62,13 @@ export function WaveAccount({ auto, link }: { auto: boolean; link: string | null
             Ajoutez votre lien Wave ci-dessous : sans lui, aucune caravane ne peut être publiée.
           </Notice>
         ))}
-      {points && (
-        <ul className="space-y-1.5">
-          {points.map((p) => (
-            <li key={p.nom} className="flex items-center gap-2">
-              {p.ok ? (
-                <CircleCheck aria-label="Prêt" className="size-5 shrink-0 text-success" />
-              ) : (
-                <CircleX aria-label="À corriger" className="size-5 shrink-0 text-destructive" />
-              )}
-              <span>
-                {p.nom}
-                {p.detail && <strong> : {p.detail}</strong>}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
+      {points && <Checks items={points} />}
       {points?.some((p) => !p.ok) && (
         <Notice tone="warning">
           La marche à suivre est décrite pas à pas dans le guide docs/WAVE.md du projet.
         </Notice>
       )}
-      {(tester.error ?? changer.error) && (
-        <Notice tone="error" role="alert">
-          {(tester.error ?? changer.error)?.message}
-        </Notice>
-      )}
+      <ActionError error={tester.error ?? changer.error} />
       <div className="grid gap-2 sm:grid-cols-2">
         <Button
           variant={auto ? "outline" : "wave"}

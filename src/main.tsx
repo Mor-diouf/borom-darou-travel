@@ -7,6 +7,7 @@ import { router } from "./App";
 import "./index.css";
 import { initNative } from "./lib/native";
 import { RpcError } from "./lib/rpc";
+import { installServiceWorker } from "./lib/service-worker";
 
 /**
  * TanStack Query garde en mémoire ce qui vient de Supabase et le relit au
@@ -32,3 +33,11 @@ createRoot(document.getElementById("root")!).render(
 );
 
 void initNative();
+
+// Une fois la page affichée : le site est gardé sur le téléphone, « Mes billets » compris.
+async function garderSurLeTelephone() {
+  if (await installServiceWorker()) await import("./pages/public/MesBillets");
+}
+window.addEventListener("load", () => {
+  garderSurLeTelephone().catch(() => undefined); // navigation privée : le site marche sans
+});

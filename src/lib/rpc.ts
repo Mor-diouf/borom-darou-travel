@@ -72,20 +72,26 @@ function reussite<T>(r: PassengerReply<T>): T {
   return r;
 }
 
-/**
- * Appelle la fonction en ligne « wave-checkout » (supabase/functions/), seule à
- * connaître la clé du compte Wave. Actions : payer, verifier, tester.
- */
-export async function waveRpc<T>(
+/** Appelle une fonction en ligne (supabase/functions/). `panne` : code si elle ne répond pas. */
+async function enLigne<T>(nom: string, corps: object, panne: string): Promise<T> {
+  const { data, error } = await supabase.functions.invoke<PassengerReply<T>>(nom, { body: corps });
+  if (!navigator.onLine) throw horsLigne();
+  if (error || !data) return reussite<T>({ ok: false, code: panne, details: null });
+  return reussite(data);
+}
+
+/** « wave-checkout », seule à connaître la clé du compte Wave. */
+export function waveRpc<T>(
   action: "payer" | "verifier" | "tester",
   params?: Record<string, unknown>,
 ): Promise<T> {
-  const { data, error } = await supabase.functions.invoke<PassengerReply<T>>("wave-checkout", {
-    body: { action, ...params },
-  });
-  if (!navigator.onLine) throw horsLigne();
-  if (error || !data) {
-    return reussite<T>({ ok: false, code: "BDT_WAVE_UNAVAILABLE", details: null });
-  }
-  return reussite(data);
+  return enLigne("wave-checkout", { action, ...params }, "BDT_WAVE_UNAVAILABLE");
+}
+
+/** « notifications », seule à connaître les clés d'envoi et le compte WhatsApp. */
+export function notificationsRpc<T>(
+  action: "cle" | "essai" | "code" | "oublie" | "whatsapp",
+  params?: Record<string, unknown>,
+): Promise<T> {
+  return enLigne("notifications", { action, ...params }, "BDT_PUSH_UNAVAILABLE");
 }
