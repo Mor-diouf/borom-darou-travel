@@ -83,7 +83,6 @@ export interface AdminTrip {
   boarding_time: string;
   registration_closes_at: string;
   capacity: number;
-  payment_url: string | null;
   is_published: boolean;
   /** Rempli : dans la corbeille. */
   deleted_at: string | null;
@@ -98,7 +97,7 @@ export interface AdminTrip {
   free_seats: number;
   /** Montants reçus, moins les remboursements. */
   received: number;
-  /** Reste à encaisser : tarif augmenté après le paiement, ancien acompte. */
+  /** Reste à encaisser le jour du départ, après les acomptes. */
   to_collect: number;
 }
 
@@ -112,6 +111,8 @@ export interface AdminPassenger {
   status: StatusCode;
   expires_at: string;
   price: number;
+  /** Acompte de ce passager, jamais plus que son tarif. */
+  deposit: number;
   paid_amount: number;
   remaining: number;
   refunded: number;
@@ -138,6 +139,8 @@ export interface AdminPassenger {
   booker_phone: string;
   payer_phone: string | null;
   payment_reference: string | null;
+  /** L'étudiant a choisi de payer l'acompte seulement. */
+  pay_deposit: boolean;
   /** Payé et confirmé par Wave : numéro de la transaction. */
   wave_transaction: string | null;
   /** La référence figure aussi sur une autre réservation : simple avertissement. */

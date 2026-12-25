@@ -18,7 +18,7 @@ import { acceptLabel, COLLECTIVE_LABEL, POLICY_VERSION, termsText } from "@/cont
 import { keepNewBooking, openSession } from "@/hooks/useBookings";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { useSettings } from "@/hooks/useSettings";
-import { openPayment, uuid } from "@/lib/browser";
+import { uuid } from "@/lib/browser";
 import type { ReserveResult } from "@/lib/domain/booking-types";
 import { formatPhone } from "@/lib/domain/identity";
 import { holdLabel } from "@/lib/domain/deadlines";
@@ -118,7 +118,6 @@ function Assistant({ trip }: { trip: PublicTripDetail }) {
       openSession(reponse.session);
       keepNewBooking(reponse);
       brouillons.delete(trip.id);
-      openPayment(reponse.payment_url); // vide en mode automatique : on paie sur la page suivante
       void navigate(`/paiement/${reponse.booking_id}`, { replace: true });
     },
     // Tarif changé, bus complet… : on relit le voyage pour afficher les bons chiffres.
@@ -316,20 +315,17 @@ function Resume({
 
       <Card>
         <dl className="flex items-center justify-between gap-3 rounded-xl bg-navy-900 px-4 py-3 text-white">
-          <dt className="leading-tight font-semibold">
-            Total
-            <span className="block text-sm font-normal text-white/80">
-              Paiement intégral par Wave
-            </span>
-          </dt>
+          <dt className="font-semibold">Total</dt>
           <dd className="text-2xl font-extrabold tracking-tight whitespace-nowrap text-orange-400">
             {formatMoneyShort(total)}
           </dd>
         </dl>
         <p className="mt-3 text-sm leading-snug text-muted-foreground">
+          {rows.some((r) => fareOf(trip, r) > settings.deposit_amount) &&
+            `À l'étape suivante, payez tout ou un acompte de ${formatMoneyShort(settings.deposit_amount)} par passager. `}
           {settings.wave_auto
-            ? `Vous avez ${holdLabel(settings)} pour payer. Rien d'autre à payer le jour du départ.`
-            : `Vos places sont gardées ${holdLabel(settings)}, le temps que l'organisateur vérifie votre paiement. Rien d'autre à payer le jour du départ.`}
+            ? `Vous avez ${holdLabel(settings)} pour payer.`
+            : `Vos places sont gardées ${holdLabel(settings)}, le temps que l'organisateur vérifie votre paiement.`}
         </p>
       </Card>
 
@@ -378,9 +374,9 @@ function Resume({
       )}
 
       <Button type="submit" size="lg" disabled={enCours} className="ml-auto hidden md:flex">
-        {enCours ? "Réservation en cours…" : `Réserver et payer ${formatMoneyShort(total)}`}
+        {enCours ? "Réservation en cours…" : "Réserver et payer"}
       </Button>
-      <StickyBar info={<Montant label="À payer" valeur={total} />}>
+      <StickyBar info={<Montant label="Total" valeur={total} />}>
         <Button type="submit" size="lg" disabled={enCours} className="px-5">
           {enCours ? "En cours…" : "Réserver et payer"}
         </Button>

@@ -1,10 +1,11 @@
 import { useMutation } from "@tanstack/react-query";
 import { CircleCheck, CircleX } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { Button, ButtonAnchor } from "@/components/ui/button";
 import { Card, SectionTitle } from "@/components/ui/card";
 import { Notice } from "@/components/ui/notice";
 import { useAdminAction } from "@/hooks/useAdmin";
+import { wavePaymentUrl } from "@/lib/domain/amounts";
 import { adminRpc, waveRpc } from "@/lib/rpc";
 import { cn } from "@/lib/utils";
 
@@ -16,7 +17,7 @@ interface Essai {
 }
 
 /** Réglages : relier le compte Wave Business, ou revenir à la validation manuelle. */
-export function WaveAccount({ auto }: { auto: boolean }) {
+export function WaveAccount({ auto, link }: { auto: boolean; link: string | null }) {
   const changer = useAdminAction(
     (wave_auto: boolean) => adminRpc("admin_update_settings", { p_payload: { wave_auto } }),
     { message: "Mode de paiement enregistré" },
@@ -59,8 +60,18 @@ export function WaveAccount({ auto }: { auto: boolean }) {
       <p className="leading-snug text-muted-foreground">
         {auto
           ? "Wave confirme chaque paiement : les billets partent tout seuls. Seuls les cas particuliers apparaissent dans « À valider »."
-          : "Pour l'instant, chaque caravane a son lien Wave et vous vérifiez chaque paiement. Une fois votre compte Wave Business relié, les billets partiront tout seuls."}
+          : "Les étudiants paient avec votre lien Wave, au montant exact, et vous vérifiez chaque paiement. Une fois votre compte Wave Business relié, les billets partiront tout seuls."}
       </p>
+      {!auto &&
+        (link ? (
+          <ButtonAnchor variant="outline" size="sm" href={wavePaymentUrl(link, 100)}>
+            Essayer mon lien avec 100 F
+          </ButtonAnchor>
+        ) : (
+          <Notice tone="warning">
+            Ajoutez votre lien Wave ci-dessous : sans lui, aucune caravane ne peut être publiée.
+          </Notice>
+        ))}
       {points && (
         <ul className="space-y-1.5">
           {points.map((p) => (

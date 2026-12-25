@@ -13,9 +13,14 @@ import { Loaded } from "@/components/ui/loaded";
 import { Notice } from "@/components/ui/notice";
 import { Sheet } from "@/components/ui/sheet";
 import { Tabs } from "@/components/ui/tabs";
-import { useAdmin, useAdminAction, useAdminTrips, useTripPassengers } from "@/hooks/useAdmin";
+import {
+  useAdmin,
+  useAdminAction,
+  useAdminSettings,
+  useAdminTrips,
+  useTripPassengers,
+} from "@/hooks/useAdmin";
 import { useNow } from "@/hooks/useNow";
-import { useSettings } from "@/hooks/useSettings";
 import type { AdminPassenger, AdminTrip } from "@/lib/domain/admin-types";
 import { sansAccents, tripState } from "@/lib/domain/admin-view";
 import { formatMoneyShort } from "@/lib/domain/money";
@@ -56,10 +61,11 @@ function Details({ trip }: { trip: AdminTrip }) {
   const { isOwner } = useAdmin();
   const etat = tripState(trip, now);
   // Sans lien Wave, une caravane ne se publie pas (sauf si Wave confirme tout seul).
-  const payable = useSettings().wave_auto || Boolean(trip.payment_url);
+  const reglages = useAdminSettings().data;
+  const payable = !reglages || reglages.wave_auto || Boolean(reglages.wave_link);
   const chiffres = [
     { nom: "Reçu", montant: trip.received },
-    // Seulement si un tarif a changé après le paiement
+    // Après des acomptes, ou si un tarif a changé depuis le paiement
     ...(trip.to_collect > 0 ? [{ nom: "Reste à encaisser", montant: trip.to_collect }] : []),
   ];
   return (
@@ -89,7 +95,7 @@ function Details({ trip }: { trip: AdminTrip }) {
             <Notice tone="warning" title="Brouillon">
               {payable
                 ? "Les étudiants ne voient pas encore cette caravane."
-                : "Ajoutez le lien de paiement pour pouvoir la publier."}
+                : "Ajoutez votre lien Wave dans les réglages pour pouvoir la publier."}
             </Notice>
           )}
           <Actions trip={trip} etat={etat} isOwner={isOwner} payable={payable} />

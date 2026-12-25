@@ -15,19 +15,11 @@ export interface TripDraft {
   /** Fin des inscriptions, en heures avant le départ. */
   closesBefore: string;
   capacity: string;
-  /** Lien Wave, en mode manuel seulement. */
-  paymentUrl: string;
 }
 
 export type DraftErrors = Partial<Record<keyof TripDraft, string>>;
 
-/** `linkNeeded` : paiement manuel, où chaque caravane publiée a son lien Wave. */
-export function draftErrors(
-  d: TripDraft,
-  publish: boolean,
-  linkNeeded: boolean,
-  now: Date,
-): DraftErrors {
+export function draftErrors(d: TripDraft, now: Date): DraftErrors {
   const e: DraftErrors = {};
   if (!d.routeId) e.routeId = "Choisissez le trajet.";
   if (!d.bus.trim()) e.bus = "Donnez un nom au bus.";
@@ -39,12 +31,6 @@ export function draftErrors(
   if (!d.boarding) e.boarding = "Choisissez l'heure.";
   const places = Number(d.capacity);
   if (!Number.isInteger(places) || places < 1 || places > 200) e.capacity = "Entre 1 et 200.";
-  const lien = d.paymentUrl.trim();
-  if (lien && !/^https:\/\/\S+$/.test(lien)) {
-    e.paymentUrl = "Le lien doit commencer par https://";
-  } else if (!lien && publish && linkNeeded) {
-    e.paymentUrl = "Ajoutez le lien Wave pour publier la caravane.";
-  }
   return e;
 }
 
@@ -59,7 +45,6 @@ export function tripPayload(d: TripDraft) {
     boarding_time: d.boarding,
     registration_closes_at: hoursBefore(depart, Number(d.closesBefore)).toISOString(),
     capacity: Number(d.capacity),
-    payment_url: d.paymentUrl.trim() || null,
   };
 }
 
@@ -78,6 +63,5 @@ export function draftOf(t: AdminTrip): TripDraft {
     boarding: t.boarding_time.slice(0, 5),
     closesBefore: String(avant),
     capacity: String(t.capacity),
-    paymentUrl: t.payment_url ?? "",
   };
 }

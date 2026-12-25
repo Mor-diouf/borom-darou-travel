@@ -55,14 +55,12 @@ test("de l'accueil au billet, pour deux passagers", async ({ page }) => {
   await expect(ami.getByText("Tarif du passager 2")).toBeVisible();
   await bouton(page, /^Continuer/).click();
 
-  // Résumé : 8 500 + 9 000 = 17 500 F, payés en entier.
+  // Résumé : 8 500 + 9 000 = 17 500 F
   await expect(page.getByText("17 500 F").first()).toBeVisible();
-  await expect(page.getByRole("term")).toContainText("Paiement intégral par Wave");
+  await expect(page.getByText("payez tout ou un acompte de 1 500 F par passager")).toBeVisible();
   await page.getByLabel(/J'ai lu, compris et accepté/).check();
   await page.getByLabel(/Je confirme avoir communiqué/).check();
-  const paiement = page.waitForEvent("popup");
   await bouton(page, /^Réserver et payer/).click();
-  expect((await paiement).url()).toBe(LIEN);
 
   // Ce qui a été envoyé à la base
   const [, envoi] = faux.appels.find(([f]) => f === "passenger_reserve")!;
@@ -78,16 +76,32 @@ test("de l'accueil au billet, pour deux passagers", async ({ page }) => {
     ],
   });
 
-  // Page de paiement
+  // Page de paiement : le montant est déjà dans le lien Wave.
   await expect(page).toHaveURL(new RegExp(`/paiement/${RESERVATION}$`));
   await expect(page.getByTestId("code")).toHaveText(CODE);
-  await expect(page.getByText("17 500 F", { exact: true })).toBeVisible();
   await expect(page.getByText(/Réservation gardée jusqu'à/)).toBeVisible();
-  await expect(page.getByRole("link", { name: "Payer avec Wave" })).toHaveAttribute("href", LIEN);
+  await expect(page.getByRole("radio", { name: /^Tout payer 17 500 F/ })).toBeChecked();
+  await expect(page.getByRole("link", { name: "Payer 17 500 F avec Wave" })).toHaveAttribute(
+    "href",
+    `${LIEN}?amount=17500`,
+  );
+
+  // Ou un acompte pour les deux passagers : le lien change de montant.
+  await page.getByRole("radio", { name: /^Payer un acompte 3 000 F/ }).check();
+  await expect(page.getByText("Puis 14 500 F à l'organisateur")).toBeVisible();
+  const acompte = page.getByRole("link", { name: "Payer 3 000 F avec Wave" });
+  const onglet = page.waitForEvent("popup");
+  await acompte.click();
+  expect((await onglet).url()).toBe(`${LIEN}?amount=3000`);
+  expect(faux.appels.findLast(([f]) => f === "passenger_choose_payment")![1]).toMatchObject({
+    p_booking_id: RESERVATION,
+    p_deposit: true,
+  });
 
   // Le code survit à la fermeture de la page, jusqu'à « J'ai noté mon code ».
   await page.reload();
   await expect(page.getByTestId("code")).toHaveText(CODE);
+  await expect(acompte).toBeVisible(); // le choix aussi
   await page.getByRole("button", { name: "J'ai noté mon code" }).click();
   await expect(page.getByTestId("code")).toHaveCount(0);
 
@@ -111,11 +125,10 @@ test("compte Wave relié : on paie, et les billets s'affichent tout seuls", asyn
   await page.getByRole("checkbox").check();
   await bouton(page, /^Réserver et payer/).click();
   await expect(page.getByTestId("code")).toHaveText(CODE);
-  await expect(page.getByText("8 000 F", { exact: true })).toBeVisible();
   // Rien à déclarer à l'organisateur : Wave confirme.
   await expect(page.getByText("Numéro Wave qui a payé")).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Payer avec Wave" }).click();
+  await page.getByRole("button", { name: "Payer 8 000 F avec Wave" }).click();
   await expect(page).toHaveURL(PAGE_WAVE);
   const [, demande] = faux.appels.findLast(
     ([f, p]) => f === "wave-checkout" && (p.action as unknown) === "payer",
@@ -125,12 +138,12 @@ test("compte Wave relié : on paie, et les billets s'affichent tout seuls", asyn
   // Paiement abandonné : on peut réessayer.
   await page.goto(`/paiement/${RESERVATION}?retour=echec`);
   await expect(page.getByText("Le paiement n'a pas abouti")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Payer avec Wave" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Payer 8 000 F avec Wave" })).toBeVisible();
 
   // Payé, mais Wave n'a pas encore confirmé : aucun bouton pour payer deux fois.
   await page.goto(`/paiement/${RESERVATION}?retour=ok`);
   await expect(page.getByText("Vérification de votre paiement…")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Payer avec Wave" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /avec Wave$/ })).toHaveCount(0);
   faux.paye = true;
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Votre réservation est payée", {
     timeout: 10_000,
@@ -193,6 +206,32 @@ test("un refus de la base est expliqué, et la demande renvoyée garde son ident
   );
   expect(ids).toHaveLength(2);
   expect(ids[0]).toBe(ids[1]);
+});
+
+test("choix de l'acompte refusé (réseau, réservation validée) : retour au vrai montant", async ({
+  page,
+}) => {
+  const faux = await fauxSupabase(page);
+  await connecte(page, faux, [fiche("pending", ["Awa Diop"])]);
+  await page.route("**/rpc/passenger_choose_payment", (route) =>
+    route.fulfill({ json: { ok: false, code: "BDT_NOT_EDITABLE", details: null } }),
+  );
+  await page.goto(`/paiement/${RESERVATION}`);
+  await page.getByRole("radio", { name: /^Payer un acompte/ }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Payer 8 500 F avec Wave" })).toBeVisible();
+});
+
+test("acompte validé : le billet dit ce qu'il reste à payer", async ({ page }) => {
+  const faux = await fauxSupabase(page);
+  const b = fiche("confirmed", ["Awa Diop"]);
+  Object.assign(b.passengers[0]!, { paid_amount: 1500, remaining: 7000 });
+  await connecte(page, faux, [b]);
+  await page.goto("/mes-billets");
+  await expect(page.getByRole("article", { name: "Billet de Awa Diop" })).toContainText(
+    // « \s » : les montants ont des espaces insécables.
+    /Payé1\s500\sF\s*Reste à payer à l'organisateur le jour du départ : 7\s000\sF/,
+  );
 });
 
 test("« Mes billets » s'ouvre avec le numéro et le code", async ({ page }) => {

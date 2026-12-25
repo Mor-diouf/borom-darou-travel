@@ -1,4 +1,4 @@
-/** Petits gestes du navigateur : copier, tirer un identifiant, ouvrir le paiement. */
+/** Petits gestes du navigateur : copier, tirer un identifiant. */
 
 /** Copie un texte. Renvoie false si le navigateur refuse. */
 export async function copyText(text: string): Promise<boolean> {
@@ -26,15 +26,4 @@ export function uuid(): string {
   o[8] = (o[8]! & 0x3f) | 0x80;
   const hex = Array.from(o, (n) => n.toString(16).padStart(2, "0")).join("");
   return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
-}
-
-/**
- * Ouvre le lien de paiement de la caravane à côté de l'application.
- * Un navigateur peut le bloquer s'il s'est écoulé trop de temps depuis l'appui :
- * c'est pourquoi l'écran de paiement garde toujours son bouton « Payer avec Wave ».
- */
-export function openPayment(url: string | null): void {
-  if (!url?.startsWith("https://")) return;
-  const onglet = window.open(url, "_blank");
-  if (onglet) onglet.opener = null; // la page de paiement ne peut pas agir sur la nôtre
 }

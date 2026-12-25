@@ -29,6 +29,7 @@ import {
 import { adminRpc, lire } from "@/lib/rpc";
 import { supabase } from "@/lib/supabase";
 
+import { AmountReceived } from "./amount-received";
 import { ReasonForm, TransferForm } from "./forms";
 import { ActionError, CallButtons } from "./parts";
 
@@ -134,8 +135,15 @@ function Fiche({ p, setVue }: { p: AdminPassenger; setVue: (v: Vue) => void }) {
   const attend = p.status === "pending" || p.status === "expired";
   const valide = p.status === "confirmed";
   const actif = attend || valide;
+  const [recu, setRecu] = useState<boolean | null>(null);
+  const acompte = recu ?? p.pay_deposit;
   const valider = useAdminAction(
-    () => adminRpc("admin_validate", { p_booking_id: p.booking_id, p_passenger_ids: [p.id] }),
+    () =>
+      adminRpc("admin_validate", {
+        p_booking_id: p.booking_id,
+        p_passenger_ids: [p.id],
+        p_deposit: acompte,
+      }),
     { message: "Passager validé" },
   );
   const code = useAdminAction(() =>
@@ -193,13 +201,12 @@ function Fiche({ p, setVue }: { p: AdminPassenger; setVue: (v: Vue) => void }) {
       )}
       <div className="grid gap-2 sm:grid-cols-2">
         {attend && (
-          <Button
-            className="sm:col-span-2"
-            disabled={valider.isPending}
-            onClick={() => valider.mutate()}
-          >
-            Valider ce passager
-          </Button>
+          <div className="space-y-2 sm:col-span-2">
+            <AmountReceived passengers={[p]} value={acompte} onChange={setRecu} />
+            <Button block disabled={valider.isPending} onClick={() => valider.mutate()}>
+              Valider ce passager
+            </Button>
+          </div>
         )}
         {actif && (
           <>

@@ -85,9 +85,9 @@ export function Ticket({ passenger: p }: { passenger: MyPassenger }) {
             {formatMoneyShort(p.paid_amount)}
           </p>
           <p className="mt-2 text-sm text-muted-foreground">
-            {/* Seulement si le tarif a changé depuis (autre arrêt, autre bus) */}
+            {/* Après un acompte, ou si le tarif a changé depuis (autre arrêt, autre bus) */}
             {p.remaining > 0
-              ? `Reste à payer à l'organisateur : ${formatMoneyShort(p.remaining)}`
+              ? `Reste à payer à l'organisateur le jour du départ : ${formatMoneyShort(p.remaining)}`
               : "Rien d'autre à payer le jour du départ."}
           </p>
         </div>

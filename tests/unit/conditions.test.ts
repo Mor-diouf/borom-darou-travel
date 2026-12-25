@@ -10,6 +10,7 @@ import {
 
 const regles = {
   wave_auto: false,
+  deposit_amount: 1500,
   booking_expiry_hours: 4,
   gathering_hours: 2,
   notice_hours: 48,
@@ -28,10 +29,23 @@ describe("conditions de voyage", () => {
     expect(essentials(regles).map((e) => e.value)).toContain("Au moins 48 h avant");
   });
 
-  it("paiement intégral : aucun reste à payer annoncé", () => {
-    const texte = termsText(regles, "BDT");
-    expect(texte).toContain("tarif complet");
-    expect(texte).not.toMatch(/reste à payer|solde/i);
+  it("tarif complet ou acompte, et le reste le jour du départ", () => {
+    const texte = termsText({ ...regles, deposit_amount: 2000 }, "BDT").replace(/\s/g, " ");
+    expect(texte).toContain("le tarif complet de votre arrêt ou un acompte de 2 000 F CFA");
+    expect(texte).toContain("le reste se paie à l'organisateur le jour du départ");
+  });
+
+  it("un acompte plus petit que la retenue n'est pas remboursé, et c'est dit", () => {
+    const phrase = "Un acompte n'est donc pas remboursé";
+    expect(termsText(regles, "BDT")).toContain(phrase);
+    expect(termsText({ ...regles, deposit_amount: 2000 }, "BDT")).not.toContain(phrase);
+    const exemples = conditionGroups(regles).flatMap((g) =>
+      g.items.flatMap((i) => i.example ?? []),
+    );
+    expect(exemples[0]!.rows).toEqual([
+      [8000, 1500, 6500],
+      [1500, 1500, 0],
+    ]);
   });
 
   it("texte enregistré : version, numérotation, sans balise de mise en forme", () => {

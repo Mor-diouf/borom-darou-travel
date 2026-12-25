@@ -2,7 +2,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { debordements, LARGEURS } from "./debordements";
-import { ALLER, fauxSupabase, LIEN, UNIVERSITES } from "./faux-supabase";
+import { ALLER, fauxSupabase, UNIVERSITES } from "./faux-supabase";
+
+const LIEN = "https://pay.wave.com/m/M_sn_TEST/c/sn/";
 
 const NOM = "Mouhamadou Moustapha Ndiaye-Sarr";
 const dans = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
@@ -12,7 +14,6 @@ const VOYAGE = {
   ...DEPART,
   university: university.short_name,
   university_id: university.id,
-  payment_url: LIEN,
   is_published: true,
   deleted_at: null,
   version: 3,
@@ -48,6 +49,8 @@ const PASSAGER = {
   status: "pending",
   expires_at: dans(3),
   price: 8500,
+  deposit: 1500,
+  pay_deposit: true,
   paid_amount: 0,
   remaining: 8500,
   refunded: 0,
@@ -93,7 +96,12 @@ const PROFIL = { user_id: "u1", display_name: "Test Responsable", role: "owner",
 /** Ajoute l'administration aux fausses réponses. */
 async function fauxAdmin(page: Page, role = "owner") {
   const faux = await fauxSupabase(page);
-  const etat = { attente: true, alertes: [] as object[], versionLigne: 1 };
+  const etat = {
+    attente: true,
+    alertes: [] as object[],
+    versionLigne: 1,
+    lien: LIEN as string | null,
+  };
   await page.route("**/auth/v1/token*", (route) =>
     route.fulfill({
       json: {
@@ -129,7 +137,18 @@ async function fauxAdmin(page: Page, role = "owner") {
       boarding_points: [
         { id: "bp", stop_id: "s1", name: "Poste Keur Ayib", fare: null, is_active: true },
       ],
-      public_settings: [{ brand_name: "BROM DAROU TRAVEL", photo_zoom: 1, wave_auto: faux.auto }],
+      public_settings: [
+        {
+          brand_name: "BROM DAROU TRAVEL",
+          photo_zoom: 1,
+          wave_auto: faux.auto,
+          wave_link: etat.lien,
+          deposit_amount: 1500,
+          booking_expiry_hours: 4,
+          gathering_hours: 2,
+          notice_hours: 12,
+        },
+      ],
       admin_journal: [],
     };
     const lignes = tables[url.pathname.split("/").pop()!] ?? [];
@@ -150,10 +169,11 @@ async function fauxAdmin(page: Page, role = "owner") {
     }
     if (fonction === "admin_handle_wave_payment") etat.alertes = [];
     if (fonction === "admin_update_settings") {
-      Object.assign(faux, {
-        auto: (route.request().postDataJSON() as { p_payload: { wave_auto: boolean } }).p_payload
-          .wave_auto,
-      });
+      const { p_payload } = route.request().postDataJSON() as {
+        p_payload: { wave_auto?: boolean; wave_link?: string | null };
+      };
+      faux.auto = p_payload.wave_auto ?? faux.auto;
+      if (p_payload.wave_link !== undefined) etat.lien = p_payload.wave_link;
     }
     return route.fulfill({ json: { id: ALLER.id, version: 4 } });
   });
@@ -172,21 +192,55 @@ test("connexion, puis validation d'une réservation", async ({ page }) => {
   const { faux } = await fauxAdmin(page);
   await connecter(page);
   await expect(page.getByText("Cette référence figure déjà")).toBeVisible();
+  // L'étudiant a choisi l'acompte, mais tout le tarif est arrivé.
+  await expect(page.getByRole("button", { name: "Acompte 1 500 F" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByRole("button", { name: "Tout 8 500 F" }).click();
   await page.getByRole("button", { name: "Valider", exact: true }).click();
   await expect(page.getByText(`${NOM} : billet envoyé`)).toBeVisible();
   await expect(page.getByText("Tout est à jour.")).toBeVisible();
   expect(faux.appels.find(([f]) => f === "admin_validate")![1]).toEqual({
     p_booking_id: "b1",
     p_passenger_ids: null,
+    p_deposit: false,
   });
 });
 
-test("créer une caravane : le lien Wave est obligatoire pour publier", async ({ page }) => {
+test("un seul lien Wave, dans les réglages", async ({ page }) => {
+  const { faux, etat } = await fauxAdmin(page);
+  etat.lien = null;
+  await connecter(page);
+  await page.goto("/admin/voyages/nouveau");
+  await page.getByRole("link", { name: "lien Wave dans les réglages" }).click();
+  await expect(page.getByText("sans lui, aucune caravane ne peut être publiée")).toBeVisible();
+
+  const champ = page.getByLabel("Mon lien de paiement Wave");
+  await champ.fill("https://exemple.sn/payer");
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page.getByText("Collez votre lien Wave.")).toBeVisible();
+  // Collé avec un montant : il est retiré.
+  await champ.fill(`${LIEN}?amount=8000`);
+  await page.getByLabel("Acompte par passager").fill("2000");
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(page.getByText("Réglages enregistrés")).toBeVisible();
+  expect(faux.appels.find(([f]) => f === "admin_update_settings")![1].p_payload).toMatchObject({
+    wave_link: LIEN,
+    deposit_amount: 2000,
+  });
+  await expect(page.getByRole("link", { name: "Essayer mon lien avec 100 F" })).toHaveAttribute(
+    "href",
+    `${LIEN}?amount=100`,
+  );
+});
+
+test("créer une caravane, sans lien de paiement à saisir", async ({ page }) => {
   const { faux } = await fauxAdmin(page);
   await connecter(page);
   await page.goto("/admin/voyages/nouveau");
   // Proposés d'après la dernière caravane et la ligne
-  await expect(page.getByLabel("Lien Wave")).toHaveValue(LIEN);
+  await expect(page.getByLabel(/Lien/)).toHaveCount(0);
   await expect(page.getByLabel("Places")).toHaveValue("60");
   await expect(page.getByLabel("Heure d'embarquement")).toHaveValue("15:30");
   await expect(page.getByText("2 arrêts avec leur prix.")).toBeVisible();
@@ -195,11 +249,6 @@ test("créer une caravane : le lien Wave est obligatoire pour publier", async ({
   const jour = dans(240).slice(0, 10);
   await page.getByLabel("Date du départ").fill(jour);
   await page.getByLabel("Heure du départ").fill("19:30");
-  await page.getByLabel("Lien Wave").fill("");
-  await page.getByRole("button", { name: "Créer et publier" }).click();
-  await expect(page.getByText("Ajoutez le lien Wave pour publier")).toBeVisible();
-  expect(faux.appels.some(([f]) => f === "admin_create_trip")).toBe(false);
-  await page.getByLabel("Lien Wave").fill(LIEN);
   await page.getByRole("button", { name: "Créer et publier" }).click();
   await expect(page).toHaveURL(new RegExp(`/admin/voyages/${ALLER.id}$`));
   const [, envoi] = faux.appels.find(([f]) => f === "admin_create_trip")!;
@@ -211,7 +260,6 @@ test("créer une caravane : le lien Wave est obligatoire pour publier", async ({
     boarding_time: "17:30",
     registration_closes_at: `${jour}T18:30:00.000Z`,
     capacity: 60,
-    payment_url: LIEN,
     is_published: true,
   });
 });
@@ -266,9 +314,7 @@ test("arrêts et tarifs : prix, arrêts et points d'embarquement", async ({ page
   await expect(page.getByRole("button", { name: "Enregistrer le trajet" })).toBeDisabled();
 });
 
-test("relier le compte Wave : plus de lien à saisir ni de paiement à vérifier", async ({
-  page,
-}) => {
+test("relier le compte Wave : plus de paiement à vérifier", async ({ page }) => {
   const { faux, etat } = await fauxAdmin(page);
   await connecter(page);
   await page.goto("/admin/reglages/paiement");
@@ -278,9 +324,6 @@ test("relier le compte Wave : plus de lien à saisir ni de paiement à vérifier
   expect(faux.appels.find(([f]) => f === "admin_update_settings")![1]).toEqual({
     p_payload: { wave_auto: true },
   });
-  await page.goto("/admin/voyages/nouveau");
-  await expect(page.getByLabel("Date du départ")).toBeVisible();
-  await expect(page.getByLabel("Lien Wave")).toHaveCount(0);
 
   // Reste à traiter : l'argent reçu trop tard.
   etat.attente = false;

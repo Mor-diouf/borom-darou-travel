@@ -5,10 +5,15 @@
 import { isValidPhone, normalizePhone } from "./identity";
 import type { PublicSettings } from "./public-types";
 
-type Kind = "text" | "phone" | "url" | "number" | "area";
+/** Ce que l'équipe lit en plus : le lien Wave n'est pas public. */
+export interface AdminSettings extends PublicSettings {
+  wave_link: string | null;
+}
+
+type Kind = "text" | "phone" | "url" | "wave" | "number" | "area";
 
 export interface SettingField {
-  key: keyof PublicSettings;
+  key: keyof AdminSettings;
   label: string;
   kind: Kind;
   hint?: string;
@@ -39,8 +44,22 @@ export const SECTIONS: Record<string, { title: string; text: string; fields: Set
   },
   paiement: {
     title: "Paiement et réservation",
-    text: "Compte Wave, délais",
+    text: "Lien et compte Wave, acompte, délais",
     fields: [
+      {
+        key: "wave_link",
+        label: "Mon lien de paiement Wave",
+        kind: "wave",
+        hint: "Un seul lien pour toutes les caravanes. Le site écrit lui-même le montant à la fin.",
+      },
+      {
+        key: "deposit_amount",
+        label: "Acompte par passager (F CFA)",
+        kind: "number",
+        min: 100,
+        max: 100_000,
+        hint: "L'étudiant choisit de payer cet acompte ou tout le tarif. Les réservations déjà faites ne changent pas.",
+      },
       {
         key: "booking_expiry_hours",
         label: "Délai de validation (heures)",
@@ -103,6 +122,12 @@ export const SECTIONS: Record<string, { title: string; text: string; fields: Set
 /** Ces deux textes ne peuvent pas être « vides » dans la base : ils valent "". */
 const JAMAIS_NULL: SettingField["key"][] = ["brand_name", "brand_suffix", "tagline"];
 
+/** Même règle que la colonne public_settings.wave_link. */
+const LIEN_WAVE = /^https:\/\/pay\.wave\.com\/[A-Za-z0-9/_-]{1,200}$/;
+
+/** Lien collé avec un montant (« …?amount=8000 ») : on garde le lien seul. */
+const waveLinkOnly = (v: string) => v.split("?")[0]!;
+
 export function settingError(f: SettingField, saisie: string): string | null {
   const v = saisie.trim();
   if (!v) return f.required || f.kind === "number" ? "À remplir." : null;
@@ -110,10 +135,13 @@ export function settingError(f: SettingField, saisie: string): string | null {
     return "Saisissez un numéro à 9 chiffres.";
   }
   if (f.kind === "url" && !/^https:\/\/\S+$/.test(v)) return "Le lien doit commencer par https://";
+  if (f.kind === "wave" && !LIEN_WAVE.test(waveLinkOnly(v))) {
+    return "Collez votre lien Wave. Il commence par https://pay.wave.com/";
+  }
   if (f.kind === "number") {
     const n = Number(v);
     if (!Number.isInteger(n) || n < (f.min ?? 0) || n > (f.max ?? Infinity)) {
-      return `Entre ${f.min} et ${f.max}.`;
+      return `Entre ${f.min} et ${f.max?.toLocaleString("fr-FR")}.`;
     }
   }
   return null;
@@ -124,5 +152,6 @@ export function settingValue(f: SettingField, saisie: string): string | number |
   const v = saisie.trim();
   if (f.kind === "number") return Number(v);
   if (!v) return JAMAIS_NULL.includes(f.key) ? "" : null;
+  if (f.kind === "wave") return waveLinkOnly(v);
   return f.kind === "phone" ? normalizePhone(v) : v;
 }

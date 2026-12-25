@@ -2,13 +2,18 @@ import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { ActionError, PageHead } from "@/components/admin/parts";
-import { Button, ButtonAnchor, ButtonLink } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Card, SectionTitle } from "@/components/ui/card";
 import { Field, Input, Select } from "@/components/ui/field";
 import { Loaded } from "@/components/ui/loaded";
 import { Notice } from "@/components/ui/notice";
-import { useAdmin, useAdminAction, useAdminLines, useAdminTrips } from "@/hooks/useAdmin";
-import { useSettings } from "@/hooks/useSettings";
+import {
+  useAdmin,
+  useAdminAction,
+  useAdminLines,
+  useAdminSettings,
+  useAdminTrips,
+} from "@/hooks/useAdmin";
 import type { AdminTrip, Route, University } from "@/lib/domain/admin-types";
 import { nextBusLabel } from "@/lib/domain/admin-view";
 import { routeLabel, travelCities } from "@/lib/domain/public-types";
@@ -45,7 +50,7 @@ export function VoyageNouveau() {
           <Loaded query={lignes}>
             {(l) => {
               const modele = liste.find((t) => t.id === params.get("copie"));
-              // Lien et capacité proposés : ceux de la dernière caravane créée.
+              // Nombre de places proposé : celui de la dernière caravane créée.
               const derniere = [...liste].sort((a, b) =>
                 b.created_at.localeCompare(a.created_at),
               )[0];
@@ -76,7 +81,6 @@ export function VoyageNouveau() {
                     boarding: embarquement(ligne, "to_campus"),
                     closesBefore: "1",
                     capacity: String(derniere?.capacity ?? 60),
-                    paymentUrl: derniere?.payment_url ?? "",
                   };
               return <Formulaire initial={initial} lignes={l} />;
             }}
@@ -121,7 +125,8 @@ function Formulaire({
 }) {
   const navigate = useNavigate();
   const { isOwner } = useAdmin();
-  const auto = useSettings().wave_auto;
+  const reglages = useAdminSettings().data;
+  const sansLien = reglages && !reglages.wave_auto && !reglages.wave_link;
   // Valeurs et version lues à l'OUVERTURE : une relecture de la liste ne les change pas,
   // et la base refuse si un autre admin a enregistré entre-temps.
   const [initial] = useState(donnees);
@@ -165,7 +170,7 @@ function Formulaire({
     },
   );
   const envoyer = (publier: boolean) => {
-    const e = draftErrors(d, publier || Boolean(trip?.is_published), !auto, new Date());
+    const e = draftErrors(d, new Date());
     setErreurs(e);
     if (Object.keys(e).length === 0) return enregistrer.mutate(publier);
     // Le premier champ à corriger est amené sous les yeux
@@ -308,35 +313,15 @@ function Formulaire({
         </div>
       </Bloc>
 
-      {/* Mode automatique : Wave ouvre une page au montant exact, sans lien à saisir. */}
-      {!auto && (
-        <Bloc titre="Lien de paiement">
-          <Field
-            label="Lien Wave de cette caravane"
-            error={erreurs.paymentUrl}
-            hint={
-              trip && trip.pending > 0
-                ? "Les étudiants en attente verront aussitôt le nouveau lien."
-                : "L'étudiant y est envoyé quand il appuie sur « Réserver et payer »."
-            }
-          >
-            <Input
-              type="url"
-              inputMode="url"
-              placeholder="https://pay.wave.com/…"
-              value={d.paymentUrl}
-              maxLength={500}
-              onChange={(e) => champ({ paymentUrl: e.target.value })}
-            />
-          </Field>
-          {/^https:\/\/\S+$/.test(d.paymentUrl.trim()) && (
-            <ButtonAnchor variant="outline" size="sm" href={d.paymentUrl.trim()}>
-              Essayer ce lien
-            </ButtonAnchor>
-          )}
-        </Bloc>
+      {sansLien && (
+        <Notice tone="warning">
+          Pour publier une caravane, ajoutez d&apos;abord votre{" "}
+          <Link to="/admin/reglages/paiement" className="font-bold underline">
+            lien Wave dans les réglages
+          </Link>
+          .
+        </Notice>
       )}
-
       <ActionError error={enregistrer.error} />
       <div className="flex flex-col gap-2 sm:flex-row-reverse sm:justify-start">
         <Button size="lg" disabled={enregistrer.isPending} onClick={() => envoyer(!trip)}>

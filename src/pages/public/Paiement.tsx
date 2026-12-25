@@ -5,30 +5,31 @@ import { useParams, useSearchParams } from "react-router";
 
 import { CodeCard } from "@/components/booking/code-card";
 import { Deadline } from "@/components/booking/deadline";
+import { PaymentChoice } from "@/components/booking/payment-choice";
 import { PaymentInfoForm } from "@/components/booking/payment-info-form";
 import { Stepper } from "@/components/booking/stepper";
 import { BookingCard } from "@/components/tickets/booking-card";
 import { Button, ButtonAnchor, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { CopyButton } from "@/components/ui/copy-button";
 import { Notice } from "@/components/ui/notice";
 import { useBookings, useNewBookings } from "@/hooks/useBookings";
 import { useNow } from "@/hooks/useNow";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { useSettings } from "@/hooks/useSettings";
-import { bookingStatus, pendingPayment } from "@/lib/domain/booking-view";
+import { wavePaymentUrl } from "@/lib/domain/amounts";
+import { bookingStatus, pendingPayment, type PendingPayment } from "@/lib/domain/booking-view";
 import { holdHours } from "@/lib/domain/deadlines";
 import { formatMoneyShort } from "@/lib/domain/money";
 import { isNative } from "@/lib/native";
-import { waveRpc } from "@/lib/rpc";
+import { passengerRpc, waveRpc } from "@/lib/rpc";
 import { KEYS, read } from "@/lib/storage";
 
 import { NotFound } from "../NotFound";
 import { Merci } from "./Merci";
 
 /**
- * Paiement du tarif complet. La réservation est déjà « en attente » : l'étudiant
- * paie dans Wave et revient ici. En mode automatique, Wave confirme et les billets
+ * Paiement, en entier ou par acompte. La réservation est déjà « en attente » :
+ * l'étudiant paie dans Wave et revient ici. En mode automatique, Wave confirme et les billets
  * apparaissent ; en mode manuel, l'organisateur vérifie puis valide.
  */
 export function Paiement() {
@@ -43,13 +44,15 @@ export function Paiement() {
   const booking = bookings?.find((b) => b.id === id);
   // Juste après la réservation, les fiches ne sont pas encore lues : la réponse
   // de passenger_reserve() contient déjà tout ce qu'il faut pour payer.
-  const paiement = booking
+  const paiement: PendingPayment | null = booking
     ? booking.payment_in_review
       ? null // l'argent est arrivé : BookingCard explique la suite
       : pendingPayment(booking, now)
     : nouvelle && new Date(nouvelle.expires_at) > now
       ? {
-          amount: nouvelle.total,
+          full: nouvelle.total,
+          deposit: nouvelle.deposit_total,
+          payDeposit: false,
           count: 1,
           until: new Date(nouvelle.expires_at),
           url: nouvelle.payment_url,
@@ -82,32 +85,10 @@ export function Paiement() {
 
       {paiement ? (
         <Card className="space-y-5">
-          <div className="text-center">
-            <h1 className="text-lg leading-snug font-bold">Paiement intégral par Wave</h1>
-            <p className="mt-2 text-5xl leading-none font-extrabold tracking-tight whitespace-nowrap">
-              {formatMoneyShort(paiement.amount)}
-            </p>
-            {paiement.count > 1 && (
-              <p className="mt-1.5 text-[15px] text-muted-foreground">
-                pour {paiement.count} passagers
-              </p>
-            )}
-          </div>
-          {settings.wave_auto ? (
-            <PayerEnLigne bookingId={id} />
-          ) : (
-            paiement.url && (
-              <div className="space-y-2">
-                <ButtonAnchor href={paiement.url} variant="wave" size="lg" block>
-                  Payer avec Wave <ExternalLink aria-hidden />
-                </ButtonAnchor>
-                <CopyButton text={String(paiement.amount)} label="Copier le montant" block />
-                <p className="text-center text-sm leading-snug text-muted-foreground">
-                  Saisissez exactement ce montant dans Wave, puis revenez ici.
-                </p>
-              </div>
-            )
-          )}
+          <h1 className="text-center text-xl leading-snug font-extrabold tracking-tight">
+            Paiement par Wave
+          </h1>
+          <Payer bookingId={id} paiement={paiement} auto={settings.wave_auto} />
           <Deadline until={paiement.until} now={now} hours={holdHours(settings)} />
         </Card>
       ) : (
@@ -146,13 +127,92 @@ export function Paiement() {
   );
 }
 
+/** Le choix entre tout payer et un acompte, puis le bouton Wave à ce montant. */
+function Payer({
+  bookingId,
+  paiement: p,
+  auto,
+}: {
+  bookingId: string;
+  paiement: PendingPayment;
+  auto: boolean;
+}) {
+  const queryClient = useQueryClient();
+  // Choix fait à l'instant : affiché sans attendre la réponse de la base.
+  const [choix, setChoix] = useState<boolean | null>(null);
+  const choisir = useMutation({
+    mutationFn: (p_deposit: boolean) =>
+      passengerRpc("passenger_choose_payment", {
+        p_session: read<string>(KEYS.session),
+        p_booking_id: bookingId,
+        p_deposit,
+      }),
+    scope: { id: "choix-paiement" }, // deux appuis rapides : l'un après l'autre
+    onMutate: setChoix,
+    onError: () => setChoix(null),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["bookings"] }),
+  });
+
+  const possible = p.deposit < p.full;
+  const acompte = possible && (choix ?? p.payDeposit);
+  const montant = acompte ? p.deposit : p.full;
+  const libelle = `Payer ${formatMoneyShort(montant)} avec Wave`;
+  return (
+    <>
+      {possible ? (
+        <PaymentChoice
+          full={p.full}
+          deposit={p.deposit}
+          count={p.count}
+          value={acompte}
+          onChange={(v) => choisir.mutate(v)}
+        />
+      ) : (
+        <p className="text-center text-5xl leading-none font-extrabold tracking-tight whitespace-nowrap">
+          {formatMoneyShort(montant)}
+        </p>
+      )}
+      {choisir.error && (
+        <Notice tone="error" role="alert">
+          {choisir.error.message}
+        </Notice>
+      )}
+      {auto ? (
+        // La base calcule le montant d'après le choix : on attend qu'il soit enregistré.
+        <PayerEnLigne bookingId={bookingId} label={libelle} disabled={choisir.isPending} />
+      ) : p.url ? (
+        <div className="space-y-2">
+          <ButtonAnchor href={wavePaymentUrl(p.url, montant)} variant="wave" size="lg" block>
+            {libelle} <ExternalLink aria-hidden />
+          </ButtonAnchor>
+          <p className="text-center text-sm leading-snug text-muted-foreground">
+            Le montant est déjà écrit dans Wave : ne le changez pas. Payez, puis revenez ici.
+          </p>
+        </div>
+      ) : (
+        <Notice tone="warning" title="Le paiement en ligne est indisponible">
+          Contactez l&apos;organisateur pour payer.
+        </Notice>
+      )}
+    </>
+  );
+}
+
 /** Après le retour de Wave : une vérification toutes les 5 secondes, 12 fois. */
 const ESSAIS_RAPIDES = 12;
 /** Pendant ce temps, pas de bouton « Payer » : personne ne paie deux fois. */
 const PATIENCE_MS = 20_000;
 
 /** Mode automatique : Wave ouvre une page au montant exact, puis confirme tout seul. */
-function PayerEnLigne({ bookingId }: { bookingId: string }) {
+function PayerEnLigne({
+  bookingId,
+  label,
+  disabled,
+}: {
+  bookingId: string;
+  label: string;
+  disabled: boolean;
+}) {
   const queryClient = useQueryClient();
   const [params] = useSearchParams();
   const retour = params.get("retour"); // ajouté par Wave : « ok » ou « echec »
@@ -212,10 +272,10 @@ function PayerEnLigne({ bookingId }: { bookingId: string }) {
         variant="wave"
         size="lg"
         block
-        disabled={payer.isPending}
+        disabled={disabled || payer.isPending}
         onClick={() => payer.mutate()}
       >
-        {payer.isPending ? "Ouverture de Wave…" : "Payer avec Wave"}
+        {payer.isPending ? "Ouverture de Wave…" : label}
       </Button>
       <Button variant="ghost" block disabled={verifier.isPending} onClick={() => verifier.mutate()}>
         {verifier.isPending ? "Vérification…" : "J'ai payé, vérifier"}

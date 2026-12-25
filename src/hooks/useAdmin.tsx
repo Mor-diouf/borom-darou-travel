@@ -11,6 +11,7 @@ import type {
   WaveAlert,
 } from "@/lib/domain/admin-types";
 import { toValidate } from "@/lib/domain/admin-view";
+import type { AdminSettings } from "@/lib/domain/settings-form";
 import { isNative } from "@/lib/native";
 import { lire } from "@/lib/rpc";
 import { supabase } from "@/lib/supabase";
@@ -158,6 +159,14 @@ export function useAdminLines() {
     },
     staleTime: Infinity,
     gcTime: 0,
+  });
+}
+
+/** Réglages complets, avec le lien Wave que le site public ne montre pas. */
+export function useAdminSettings() {
+  return useQuery({
+    queryKey: ["admin", "reglages"],
+    queryFn: () => lire<AdminSettings>(supabase.from("public_settings").select().single()),
   });
 }
 

@@ -10,12 +10,17 @@ import { Card, SectionTitle } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/field";
 import { Loaded } from "@/components/ui/loaded";
 import { Notice } from "@/components/ui/notice";
-import { useAdmin, useAdminAction } from "@/hooks/useAdmin";
+import { useAdmin, useAdminAction, useAdminSettings } from "@/hooks/useAdmin";
 import { managerPhotoUrl } from "@/hooks/useSettings";
 import { uuid } from "@/lib/browser";
 import type { AdminProfile } from "@/lib/domain/admin-types";
 import type { PublicSettings } from "@/lib/domain/public-types";
-import { SECTIONS, settingError, settingValue } from "@/lib/domain/settings-form";
+import {
+  SECTIONS,
+  settingError,
+  settingValue,
+  type AdminSettings,
+} from "@/lib/domain/settings-form";
 import { adminRpc, lire } from "@/lib/rpc";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
@@ -101,10 +106,7 @@ export function ReglagesSection() {
   const { section = "" } = useParams();
   const { isOwner } = useAdmin();
   const definition = SECTIONS[section];
-  const query = useQuery({
-    queryKey: ["admin", "reglages"],
-    queryFn: () => lire<PublicSettings>(supabase.from("public_settings").select().single()),
-  });
+  const query = useAdminSettings();
   if (!definition || !isOwner) {
     return <Notice tone="warning">Cette page est introuvable.</Notice>;
   }
@@ -115,7 +117,9 @@ export function ReglagesSection() {
         {(reglages) => (
           <>
             {section === "responsable" && <Photo reglages={reglages} />}
-            {section === "paiement" && <WaveAccount auto={reglages.wave_auto} />}
+            {section === "paiement" && (
+              <WaveAccount auto={reglages.wave_auto} link={reglages.wave_link} />
+            )}
             <Formulaire key={section} section={section} reglages={reglages} />
           </>
         )}
@@ -124,7 +128,7 @@ export function ReglagesSection() {
   );
 }
 
-function Formulaire({ section, reglages }: { section: string; reglages: PublicSettings }) {
+function Formulaire({ section, reglages }: { section: string; reglages: AdminSettings }) {
   const { fields } = SECTIONS[section]!;
   const [saisie, setSaisie] = useState<Record<string, string>>(() =>
     Object.fromEntries(fields.map((f) => [f.key, String(reglages[f.key] ?? "")])),
@@ -167,7 +171,9 @@ function Formulaire({ section, reglages }: { section: string; reglages: PublicSe
                 />
               ) : (
                 <Input
-                  type={f.kind === "phone" ? "tel" : f.kind === "url" ? "url" : "text"}
+                  type={
+                    f.kind === "phone" ? "tel" : ["url", "wave"].includes(f.kind) ? "url" : "text"
+                  }
                   inputMode={f.kind === "number" ? "numeric" : undefined}
                   maxLength={f.kind === "text" ? f.max : 500}
                   {...commun}

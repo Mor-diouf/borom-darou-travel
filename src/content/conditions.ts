@@ -1,6 +1,6 @@
 /**
- * Les 13 conditions de voyage (reprises de legacy/app/rules.jsx, adaptées au
- * paiement intégral). Les délais viennent des réglages. Changer un texte oblige à
+ * Les 13 conditions de voyage (reprises de legacy/app/rules.jsx). Les délais et
+ * l'acompte viennent des réglages. Changer un texte oblige à
  * changer aussi POLICY_VERSION.
  * Mise en forme : **gras**, rendu par <RichText>.
  */
@@ -9,7 +9,7 @@ import { formatMoney } from "@/lib/domain/money";
 import type { PublicSettings } from "@/lib/domain/public-types";
 
 /** Version des conditions enregistrée avec chaque réservation. */
-export const POLICY_VERSION = "BDT-13-v5";
+export const POLICY_VERSION = "BDT-13-v6";
 
 /** Retenue par personne pour une annulation définitive après paiement (règle de la 1re version). */
 export const CANCELLATION_FEE = 1500;
@@ -43,13 +43,14 @@ export interface ConditionGroup {
 
 type Regles = Pick<
   PublicSettings,
-  "wave_auto" | "booking_expiry_hours" | "gathering_hours" | "notice_hours"
+  "wave_auto" | "deposit_amount" | "booking_expiry_hours" | "gathering_hours" | "notice_hours"
 >;
 
 const heures = (n: number) => `${n} heure${n > 1 ? "s" : ""}`;
 
 export function conditionGroups(s: Regles): ConditionGroup[] {
   const retenue = formatMoney(CANCELLATION_FEE);
+  const acompte = formatMoney(s.deposit_amount);
   return [
     {
       title: "Organisation et embarquement",
@@ -80,9 +81,9 @@ export function conditionGroups(s: Regles): ConditionGroup[] {
       title: "Réservation et paiement",
       items: [
         {
-          title: "Paiement intégral par Wave",
+          title: "Paiement par Wave, en entier ou par acompte",
           icon: "wallet",
-          body: "Pour réserver, payez **le tarif complet de votre arrêt par Wave**, pour chaque passager inscrit. Il n'y a pas d'acompte et rien d'autre à payer le jour du départ. Vérifiez votre arrêt et votre point d'embarquement avant de payer.",
+          body: `Pour réserver, payez par Wave, pour chaque passager inscrit, **le tarif complet de votre arrêt** ou **un acompte de ${acompte}**. Avec un acompte, **le reste se paie à l'organisateur le jour du départ**, avant l'embarquement. Vérifiez votre arrêt et votre point d'embarquement avant de payer.`,
         },
         {
           title: "Délai de paiement",
@@ -102,11 +103,16 @@ export function conditionGroups(s: Regles): ConditionGroup[] {
         {
           title: "Annulation définitive et remboursement",
           icon: "coins",
-          body: `En cas d'annulation définitive de votre part, **une retenue de ${retenue} par personne** s'applique et le reste vous est rendu. Si vous avez payé trop tard et que le bus s'est rempli entre-temps, vous choisissez entre une place dans un autre bus et un **remboursement intégral sans retenue**.`,
+          body: `En cas d'annulation définitive de votre part, **une retenue de ${retenue} par personne** s'applique sur ce que vous avez payé, et le reste vous est rendu.${
+            s.deposit_amount <= CANCELLATION_FEE ? " **Un acompte n'est donc pas remboursé.**" : ""
+          } Si vous avez payé trop tard et que le bus s'est rempli entre-temps, vous choisissez entre une place dans un autre bus et un **remboursement intégral sans retenue**.`,
           example: {
             caption: "Exemples en F CFA",
-            head: ["Tarif payé", "Retenue", "Rendu"],
-            rows: [8000, 8500].map((n) => [n, CANCELLATION_FEE, n - CANCELLATION_FEE]),
+            head: ["Montant payé", "Retenue", "Rendu"],
+            rows: [8000, s.deposit_amount].map((n) => {
+              const retenu = Math.min(n, CANCELLATION_FEE);
+              return [n, retenu, n - retenu];
+            }),
           },
         },
         {
@@ -148,7 +154,7 @@ export function conditionGroups(s: Regles): ConditionGroup[] {
 export function essentials(s: Regles): { label: string; value: string }[] {
   return [
     { label: "Rassemblement", value: `${s.gathering_hours} h avant le départ` },
-    { label: "Paiement", value: "Tarif complet, par Wave" },
+    { label: "Paiement par Wave", value: `Tout, ou ${formatMoney(s.deposit_amount)} d'acompte` },
     { label: "Délai pour payer", value: holdLabel(s) },
     { label: "Empêchement à signaler", value: `Au moins ${s.notice_hours} h avant` },
     {

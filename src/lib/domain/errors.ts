@@ -51,11 +51,9 @@ export const ERROR_MESSAGES = {
   // Voyages et lignes (administration)
   BDT_DEPARTURE_PAST: "La date de départ est déjà passée.",
   BDT_PAYMENT_LINK_REQUIRED:
-    "Ajoutez le lien Wave de cette caravane avant de la publier (il commence par https://).",
+    "Il faut un moyen de payer : ajoutez votre lien Wave dans « Réglages → Paiement et réservation ».",
   BDT_FARES_MISSING:
     "Cette ligne n'a pas encore de tarif. Renseignez-le dans « Arrêts et tarifs » avant de publier.",
-  BDT_LINKS_MISSING:
-    "Des caravanes publiées n'ont pas de lien Wave. Ajoutez-le avant de revenir au paiement manuel.",
   BDT_ROUTE_EXISTS: "Cette université a déjà une ligne par ces villes.",
   BDT_ROUTE_IN_USE: "Cette ligne a déjà servi à une caravane : elle ne peut pas être supprimée.",
   BDT_CAPACITY_TOO_SMALL: "Capacité insuffisante : plus de places sont déjà occupées.",

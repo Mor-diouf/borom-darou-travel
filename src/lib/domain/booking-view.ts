@@ -29,15 +29,31 @@ export function bookingStatus(b: { passengers: Fiche[] }, now: Date): StatusCode
   return PRIORITE.find((s) => statuts.includes(s)) ?? "cancelled";
 }
 
-/** Montant à payer, nombre de passagers et heure limite ; null si plus rien n'est en attente. */
+/** Ce qu'il reste à payer pour réserver, pour tous les passagers en attente. */
+export interface PendingPayment {
+  /** Tarif entier. */
+  full: number;
+  /** Acompte ; égal à `full` quand les tarifs sont trop petits pour un acompte. */
+  deposit: number;
+  /** Ce que l'étudiant a choisi. */
+  payDeposit: boolean;
+  count: number;
+  until: Date;
+  /** Lien Wave, sans montant (mode manuel). */
+  url: string | null;
+}
+
+/** null si plus rien n'est en attente. */
 export function pendingPayment(
-  b: Pick<MyBooking, "passengers">,
+  b: Pick<MyBooking, "passengers" | "pay_deposit">,
   now: Date,
-): { amount: number; count: number; until: Date; url: string | null } | null {
+): PendingPayment | null {
   const attente = b.passengers.filter((p) => liveStatus(p, now) === "pending");
   if (attente.length === 0) return null;
   return {
-    amount: attente.reduce((n, p) => n + p.price, 0),
+    full: attente.reduce((n, p) => n + p.price, 0),
+    deposit: attente.reduce((n, p) => n + p.deposit, 0),
+    payDeposit: b.pay_deposit,
     count: attente.length,
     until: new Date(Math.min(...attente.map((p) => new Date(p.expires_at).getTime()))),
     url: attente[0]!.trip.payment_url,

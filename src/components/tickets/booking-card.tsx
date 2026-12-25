@@ -110,7 +110,7 @@ function Demande({
             <>
               <Deadline until={paiement.until} now={now} hours={holdHours(settings)} />
               <ButtonLink to={`/paiement/${booking.id}`} size="lg" block>
-                Payer {formatMoneyShort(paiement.amount)}
+                Payer avec Wave
               </ButtonLink>
               <Annuler bookingId={booking.id} message={message} />
             </>

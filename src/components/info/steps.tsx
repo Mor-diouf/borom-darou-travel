@@ -13,7 +13,7 @@ export function Steps({ settings: s }: { settings: PublicSettings }) {
     },
     {
       title: "Payez avec Wave",
-      text: `Vous payez le tarif complet en une fois. Vos places sont gardées ${holdLabel(s)}, le temps du paiement.`,
+      text: `Tout le tarif, ou un acompte de ${formatMoney(s.deposit_amount)} par passager. Vos places sont gardées ${holdLabel(s)}, le temps du paiement.`,
     },
     {
       title: "Recevez votre billet",
@@ -47,8 +47,9 @@ export function Steps({ settings: s }: { settings: PublicSettings }) {
           ))}
         </ol>
         <p className="mt-6 border-t border-[#e6eef6] pt-4 text-sm text-muted-foreground">
-          Rien d&apos;autre à payer le jour du départ. En cas d&apos;annulation définitive après le
-          paiement, {formatMoney(CANCELLATION_FEE)} par personne sont retenus.
+          Avec un acompte, le reste se paie à l&apos;organisateur le jour du départ. En cas
+          d&apos;annulation définitive après le paiement, {formatMoney(CANCELLATION_FEE)} par
+          personne sont retenus.
         </p>
       </Card>
     </section>

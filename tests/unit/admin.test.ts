@@ -32,6 +32,8 @@ const passager = (o: Partial<AdminPassenger>) =>
     boarding_point: "ABC",
     dropoff_point: null,
     price: 8000,
+    deposit: 1500,
+    pay_deposit: false,
     paid_amount: 8000,
     remaining: 0,
     status: "confirmed",
@@ -49,7 +51,6 @@ const voyage = (o: Partial<AdminTrip> = {}) =>
     registration_closes_at: "2027-01-02T17:30:00Z",
     capacity: 60,
     free_seats: 10,
-    payment_url: "https://pay.test/1",
     is_published: true,
     deleted_at: null,
     ...o,
@@ -58,11 +59,16 @@ const voyage = (o: Partial<AdminTrip> = {}) =>
 it("à valider : une carte par réservation, la plus urgente d'abord", () => {
   const r = toValidate([
     passager({}),
-    passager({ booking_id: "b2", expires_at: "2027-01-01T13:00:00Z", payer_phone: "780000000" }),
+    passager({
+      booking_id: "b2",
+      expires_at: "2027-01-01T13:00:00Z",
+      payer_phone: "780000000",
+      pay_deposit: true, // seul l'acompte est attendu
+    }),
     passager({ full_name: "Fatou" }),
   ]);
   expect(r.map((b) => [b.id, b.amount, b.payer, b.passengers.length])).toEqual([
-    ["b2", 8000, "780000000", 1],
+    ["b2", 1500, "780000000", 1],
     ["b1", 16000, "771234567", 2],
   ]);
 });
@@ -102,29 +108,27 @@ describe("formulaire d'une caravane", () => {
       boarding_time: "17:30",
       registration_closes_at: "2027-01-02T17:30:00.000Z",
       capacity: 60,
-      payment_url: "https://pay.test/1",
     });
-  });
-
-  it("le lien Wave n'est exigé que pour publier, en paiement manuel", () => {
-    const sansLien = { ...saisie, paymentUrl: " " };
-    expect(draftErrors(saisie, true, true, NOW)).toEqual({});
-    expect(draftErrors(sansLien, false, true, NOW)).toEqual({});
-    expect(draftErrors(sansLien, true, false, NOW)).toEqual({});
-    expect(Object.keys(draftErrors(sansLien, true, true, NOW))).toEqual(["paymentUrl"]);
-    const mauvais = { ...saisie, paymentUrl: "http://x.sn" };
-    expect(draftErrors(mauvais, false, true, NOW).paymentUrl).toMatch("https://");
+    expect(draftErrors(saisie, NOW)).toEqual({});
   });
 
   it("refuse une date passée, une capacité impossible, un trajet absent", () => {
-    const e = draftErrors(
-      { ...saisie, date: "2026-12-31", capacity: "0", routeId: "" },
-      true,
-      true,
-      NOW,
-    );
+    const e = draftErrors({ ...saisie, date: "2026-12-31", capacity: "0", routeId: "" }, NOW);
     expect(Object.keys(e).sort()).toEqual(["capacity", "date", "routeId"]);
   });
+});
+
+it("lien Wave : accepté avec ou sans montant, enregistré sans", () => {
+  const champ = SECTIONS.paiement!.fields.find((f) => f.key === "wave_link")!;
+  const lien = "https://pay.wave.com/m/M_sn_TEST/c/sn/";
+  for (const saisie of [lien, ` ${lien}?amount= `, `${lien}?amount=8000`]) {
+    expect(settingError(champ, saisie)).toBeNull();
+    expect(settingValue(champ, saisie)).toBe(lien);
+  }
+  expect(settingValue(champ, " ")).toBeNull();
+  for (const faux of ["pay.wave.com/m/x", "https://wave.com/x", "https://pay.wave.com.sn/m/x"]) {
+    expect(settingError(champ, faux)).toMatch("https://pay.wave.com/");
+  }
 });
 
 describe("arrêts et tarifs d'une ligne", () => {

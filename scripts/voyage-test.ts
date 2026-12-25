@@ -10,7 +10,6 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { AdminRole, Direction } from "../src/lib/domain/types";
 
 /** Lien fictif : example.com est un domaine réservé aux exemples, on n'y paie rien. */
-export const LIEN_FICTIF = "https://example.com/lien-de-paiement-fictif";
 
 export interface VoyageTest {
   bus: string;
@@ -84,7 +83,6 @@ export async function creerVoyage(responsable: SupabaseClient, v: VoyageTest): P
         boarding_time: v.sens === "to_campus" ? ligne.boarding_time_to : ligne.boarding_time_from,
         registration_closes_at: new Date(v.depart.getTime() - 3_600_000).toISOString(),
         capacity: v.capacite,
-        payment_url: LIEN_FICTIF,
         is_published: true,
       },
     }) as PromiseLike<{ data: { id: string }; error: { message: string } | null }>,

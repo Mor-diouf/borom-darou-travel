@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { MyBooking, MyPassenger } from "@/lib/domain/booking-types";
+import { wavePaymentUrl } from "@/lib/domain/amounts";
 import { bookingStatus, isCurrent, liveStatus, pendingPayment } from "@/lib/domain/booking-view";
 
 const MAINTENANT = new Date("2030-03-10T12:00:00Z");
@@ -13,10 +14,12 @@ const passager = (over: Partial<MyPassenger> = {}) =>
     status: "pending",
     expires_at: DANS_1H,
     price: 8500,
+    deposit: 1500,
     trip: { departure_at: "2030-03-12T19:30:00Z", payment_url: "https://exemple.test/payer" },
     ...over,
   }) as MyPassenger;
-const reservation = (...passengers: MyPassenger[]) => ({ passengers }) as MyBooking;
+const reservation = (...passengers: MyPassenger[]) =>
+  ({ passengers, pay_deposit: false }) as MyBooking;
 
 describe("liveStatus", () => {
   it("une attente dont l'heure est passée devient « expirée », même sans réseau", () => {
@@ -43,10 +46,12 @@ describe("bookingStatus", () => {
 });
 
 describe("pendingPayment", () => {
-  it("additionne le tarif des seuls passagers en attente", () => {
+  it("additionne le tarif et l'acompte des seuls passagers en attente", () => {
     const b = reservation(passager(), passager(), passager({ status: "cancelled" }));
     expect(pendingPayment(b, MAINTENANT)).toEqual({
-      amount: 17000,
+      full: 17000,
+      deposit: 3000,
+      payDeposit: false,
       count: 2,
       until: new Date(DANS_1H),
       url: "https://exemple.test/payer",
@@ -57,6 +62,12 @@ describe("pendingPayment", () => {
     expect(pendingPayment(reservation(passager({ expires_at: IL_Y_A_1H })), MAINTENANT)).toBeNull();
     expect(pendingPayment(reservation(passager({ status: "confirmed" })), MAINTENANT)).toBeNull();
   });
+});
+
+it("le montant s'écrit à la fin du lien Wave", () => {
+  expect(wavePaymentUrl("https://pay.wave.com/m/M_TEST/c/sn/", 8000)).toBe(
+    "https://pay.wave.com/m/M_TEST/c/sn/?amount=8000",
+  );
 });
 
 describe("isCurrent", () => {

@@ -19,9 +19,11 @@ export interface ReserveResult {
   session: string;
   /** Heure jusqu'à laquelle les places sont gardées. */
   expires_at: string;
-  /** Montant à payer pour tout le groupe. */
+  /** Tarif entier pour tout le groupe. */
   total: number;
-  /** Lien Wave de cette caravane ; vide si le paiement est automatique. */
+  /** Acompte pour tout le groupe ; égal au total si les tarifs ne le dépassent pas. */
+  deposit_total: number;
+  /** Lien Wave, sans montant ; vide si le paiement est automatique. */
   payment_url: string | null;
 }
 
@@ -33,6 +35,8 @@ export interface MyBooking {
   created_at: string;
   payer_phone: string | null;
   payment_reference: string | null;
+  /** Choix de l'étudiant : payer l'acompte seulement, ou tout le tarif. */
+  pay_deposit: boolean;
   /** Argent reçu par Wave, mais l'organisateur doit régler un détail : ne plus payer. */
   payment_in_review: boolean;
   passengers: MyPassenger[];
@@ -45,6 +49,8 @@ export interface MyPassenger {
   status: StatusCode;
   expires_at: string;
   price: number;
+  /** Acompte de ce passager, jamais plus que son tarif. */
+  deposit: number;
   paid_amount: number;
   remaining: number;
   refuse_reason: string | null;
@@ -58,7 +64,7 @@ export interface MyPassenger {
   trip: PublicTrip & {
     /** Voyage retiré par l'organisateur : ne plus payer. */
     deleted: boolean;
-    /** Présent seulement en mode manuel, tant que la réservation est en attente. */
+    /** Lien Wave, sans montant. Seulement en mode manuel, tant qu'il faut payer. */
     payment_url: string | null;
   };
 }

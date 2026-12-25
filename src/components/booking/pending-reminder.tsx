@@ -5,7 +5,6 @@ import { useBookings } from "@/hooks/useBookings";
 import { useNow } from "@/hooks/useNow";
 import { pendingPayment } from "@/lib/domain/booking-view";
 import { timeLeft } from "@/lib/domain/deadlines";
-import { formatMoneyShort } from "@/lib/domain/money";
 
 /** Sur l'accueil : rappelle une réservation de ce téléphone qui attend son paiement. */
 export function PendingReminder() {
@@ -21,7 +20,7 @@ export function PendingReminder() {
       <p className="min-w-0 flex-1 leading-snug">
         <strong className="block">Réservation en attente</strong>
         <span className="text-[15px] text-muted-foreground">
-          {formatMoneyShort(attente.paiement.amount)} · encore{" "}
+          À payer dans les{" "}
           <span className="whitespace-nowrap">{timeLeft(attente.paiement.until, now)}</span>
         </span>
       </p>

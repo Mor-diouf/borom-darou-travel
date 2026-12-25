@@ -15,7 +15,7 @@ function depart(jours: number, heure: string): string {
 }
 
 export const CODE = "7K2M-9P4Q";
-export const LIEN = "https://paiement.test/caravane-1";
+export const LIEN = "https://paiement.test/lien-wave";
 export const PAGE_WAVE = "https://paiement.test/session-au-montant-exact";
 export const RESERVATION = id(90);
 
@@ -181,6 +181,7 @@ export function fiche(statut: Statut, noms: string[], over: Record<string, unkno
     payer_phone: "771234567",
     payment_reference: null,
     payment_in_review: false,
+    pay_deposit: false,
     passengers: noms.map((full_name, i) => ({
       id: id(300 + i),
       full_name,
@@ -188,6 +189,7 @@ export function fiche(statut: Statut, noms: string[], over: Record<string, unkno
       status: statut,
       expires_at: dans(statut === "expired" ? -HEURE : 3 * HEURE),
       price: 8500,
+      deposit: 1500,
       paid_amount: valide ? 8500 : 0,
       remaining: valide ? 0 : 8500,
       refuse_reason: statut === "refused" ? "Paiement non reçu." : null,
@@ -264,6 +266,7 @@ export async function fauxSupabase(page: Page): Promise<Faux> {
           session: "jeton-de-test",
           expires_at: dans(4 * HEURE),
           total: passengers.reduce((n, x) => n + x.fare, 0),
+          deposit_total: 1500 * passengers.length,
           payment_url: faux.auto ? null : LIEN,
         };
       },
@@ -276,6 +279,10 @@ export async function fauxSupabase(page: Page): Promise<Faux> {
           ? { ok: false, code: "BDT_SESSION_EXPIRED", details: null }
           : { ok: true, bookings: faux.bookings },
       passenger_update_payment_info: () => ({ ok: true }),
+      passenger_choose_payment: () => {
+        faux.bookings = faux.bookings.map((b) => ({ ...b, pay_deposit: p.p_deposit }));
+        return { ok: true };
+      },
       passenger_cancel: () => {
         faux.bookings = [fiche("cancelled", ["Awa Diop"])];
         return { ok: true };
