@@ -7,12 +7,12 @@ import { pendingPayment } from "@/lib/domain/booking-view";
 import { timeLeft } from "@/lib/domain/deadlines";
 import { formatMoneyShort } from "@/lib/domain/money";
 
-/** Sur l'accueil : rappelle une réservation de ce téléphone qui attend sa validation. */
+/** Sur l'accueil : rappelle une réservation de ce téléphone qui attend son paiement. */
 export function PendingReminder() {
   const now = useNow();
   const { bookings } = useBookings();
   const attente = bookings
-    ?.map((b) => ({ id: b.id, paiement: pendingPayment(b, now) }))
+    ?.map((b) => ({ id: b.id, paiement: b.payment_in_review ? null : pendingPayment(b, now) }))
     .find((b) => b.paiement !== null);
   if (!attente?.paiement) return null;
   return (

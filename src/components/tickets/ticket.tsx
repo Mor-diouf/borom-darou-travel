@@ -13,18 +13,19 @@ import { formatClock, formatDay, formatTime } from "@/lib/domain/time";
 
 import { QrCode } from "./qr-code";
 
-/** Billet électronique d'un passager validé. Le talon porte le QR et le reste à payer. */
+/** Billet électronique d'un passager validé. Le talon porte le QR et le montant payé. */
 export function Ticket({ passenger: p }: { passenger: MyPassenger }) {
   const [grand, setGrand] = useState(false);
-  const depuisDakar = p.trip.origin === "Dakar";
+  const aller = p.trip.direction === "to_campus";
   const jeton = ticketToken(p.id);
   const infos = [
     { label: "Embarquement", value: formatClock(p.trip.boarding_time) },
     { label: "Départ", value: formatTime(p.trip.departure_at) },
     { label: "Point d'embarquement", value: p.boarding_point, large: true },
+    ...(p.dropoff_point
+      ? [{ label: "Point de descente", value: p.dropoff_point, large: true }]
+      : []),
     { label: "Téléphone", value: formatPhone(p.phone) },
-    // Numéro de place : seulement si l'organisateur en a attribué un
-    ...(p.seat_no ? [{ label: "Place", value: p.seat_no }] : []),
   ];
   return (
     <article
@@ -43,13 +44,13 @@ export function Ticket({ passenger: p }: { passenger: MyPassenger }) {
           </div>
           <span className="flex shrink-0 items-center gap-1 rounded-lg bg-success-soft px-2.5 py-1 text-sm font-bold text-success">
             <CircleCheck aria-hidden className="size-4" />
-            {p.status === "boarded" ? "Embarqué" : "Validé"}
+            {p.status === "boarded" ? "Embarqué" : p.remaining > 0 ? "Validé" : "Payé"}
           </span>
         </div>
         <p>
           <RouteLine
-            from={depuisDakar ? p.stop : "Ziguinchor"}
-            to={depuisDakar ? "Ziguinchor" : p.stop}
+            from={aller ? p.stop : p.trip.cities[0]!}
+            to={aller ? p.trip.cities.at(-1)! : p.stop}
             className="text-lg"
           />
         </p>
@@ -79,14 +80,15 @@ export function Ticket({ passenger: p }: { passenger: MyPassenger }) {
           </span>
         </button>
         <div className="min-w-0 flex-1 leading-tight">
-          <p className="text-sm text-muted-foreground">Reste à payer le jour du départ</p>
+          <p className="text-sm text-muted-foreground">Payé</p>
           <p className="mt-1 text-2xl font-extrabold tracking-tight whitespace-nowrap">
-            {formatMoneyShort(p.remaining)}
+            {formatMoneyShort(p.paid_amount)}
           </p>
           <p className="mt-2 text-sm text-muted-foreground">
-            Tarif {formatMoneyShort(p.price)}
-            <br />
-            Déjà versé {formatMoneyShort(p.paid_amount)}
+            {/* Seulement si le tarif a changé depuis (autre arrêt, autre bus) */}
+            {p.remaining > 0
+              ? `Reste à payer à l'organisateur : ${formatMoneyShort(p.remaining)}`
+              : "Rien d'autre à payer le jour du départ."}
           </p>
         </div>
       </div>

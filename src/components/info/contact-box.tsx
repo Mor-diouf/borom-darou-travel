@@ -44,7 +44,7 @@ export function ContactBox({ settings }: { settings: PublicSettings }) {
   return (
     <aside className="flex flex-col gap-4 rounded-[20px] border-2 border-dashed border-sky-500/35 p-5 md:flex-row md:items-center md:justify-between">
       <div>
-        <h3 className="text-lg leading-snug font-bold">Aucun départ ne vous convient ?</h3>
+        <h3 className="text-lg leading-snug font-bold">Aucun départ ne vous convient&nbsp;?</h3>
         <p className="mt-1 leading-snug text-muted-foreground">
           Contactez l&apos;organisateur : il peut programmer un nouveau voyage.
         </p>

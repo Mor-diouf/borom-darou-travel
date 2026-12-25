@@ -1,5 +1,6 @@
 /** Calculs des pages de l'administration : regrouper, trier, nommer. */
 import type { AdminPassenger, AdminTrip } from "./admin-types";
+import { errorMessage } from "./errors";
 import { HOUR_MS } from "./time";
 
 /** Une réservation de « À valider », avec ses passagers qui attendent encore. */
@@ -31,6 +32,24 @@ export function toValidate(rows: AdminPassenger[]): ToValidate[] {
       };
     })
     .sort((a, b) => a.until.getTime() - b.until.getTime());
+}
+
+/** Pourquoi un paiement Wave n'a pas donné de billet, et quoi faire. */
+export function waveProblem(code: string): string {
+  switch (code) {
+    case "BDT_BUS_FULL":
+      return "Payé après le délai, et le bus s'est rempli. Changez l'étudiant de bus puis validez, ou remboursez dans Wave.";
+    case "BDT_ALREADY_CONFIRMED":
+      return "Réservation déjà payée : remboursez ce second paiement dans Wave.";
+    case "BDT_NOT_VALIDABLE":
+      return "Réservation annulée ou refusée avant le paiement : remboursez dans Wave.";
+    case "BDT_AMOUNT_MISMATCH":
+      return "Le tarif a changé pendant le paiement. Vérifiez le montant, puis validez ou remboursez dans Wave.";
+    case "BDT_TRIP_DELETED":
+      return "La caravane est à la corbeille. Changez l'étudiant de bus puis validez, ou remboursez dans Wave.";
+    default:
+      return `${errorMessage(code)} Validez si tout est en ordre, ou remboursez dans Wave.`;
+  }
 }
 
 export type TripState = "draft" | "open" | "closed" | "full" | "past" | "deleted";

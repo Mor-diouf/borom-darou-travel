@@ -1,10 +1,19 @@
 import { MapPin, X } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { Card } from "@/components/ui/card";
 import { Field, Input, Select } from "@/components/ui/field";
 import { formatMoneyShort } from "@/lib/domain/money";
-import type { PublicTripDetail } from "@/lib/domain/public-types";
-import { pointsForStop, withStop, type RowErrors, type WizardRow } from "@/lib/domain/wizard";
+import type { PublicBoardingPoint, PublicTripDetail } from "@/lib/domain/public-types";
+import {
+  boardingPoints,
+  dropoffPoints,
+  fareOf,
+  stopFares,
+  withStop,
+  type RowErrors,
+  type WizardRow,
+} from "@/lib/domain/wizard";
 
 /** Fiche d'un passager. Le premier est toujours la personne qui réserve. */
 export function PassengerFields({
@@ -24,8 +33,9 @@ export function PassengerFields({
   onRemove?: () => void;
 }) {
   const moi = index === 0;
-  const points = pointsForStop(trip, row.stopId);
-  const depuisDakar = trip.origin === "Dakar";
+  const aller = trip.direction === "to_campus";
+  const arret = trip.stops.find((s) => s.id === row.stopId);
+  const tarif = fareOf(trip, row);
   return (
     <Card
       role="group"
@@ -88,7 +98,11 @@ export function PassengerFields({
         />
       </Field>
 
-      <Field label={depuisDakar ? "Lieu de montée" : "Arrêt de descente"} error={errors.stopId}>
+      <Field
+        label={aller ? "Mon lieu d'embarquement" : "Ma destination"}
+        error={errors.stopId}
+        className="md:col-start-1"
+      >
         <Select
           value={row.stopId}
           onChange={(e) => onChange(withStop(trip, row, e.target.value))}
@@ -97,41 +111,101 @@ export function PassengerFields({
           <option value="" disabled>
             Choisir
           </option>
-          {trip.stops.map((s) => (
-            <option key={s.id} value={s.id} disabled={s.fare <= 0}>
-              {s.name} · {s.fare > 0 ? formatMoneyShort(s.fare) : "non desservi"}
-            </option>
-          ))}
+          {trip.stops.map((s) => {
+            const { min, max } = stopFares(trip, s);
+            return (
+              <option key={s.id} value={s.id}>
+                {s.name} · {min < max && "dès "}
+                {formatMoneyShort(min)}
+              </option>
+            );
+          })}
         </Select>
       </Field>
-      {points.length === 1 ? (
-        // Un seul point possible : rien à choisir, on l'indique simplement.
-        <p className="flex items-start gap-2 self-end rounded-xl bg-sky-50 px-3.5 py-3 text-[15px] leading-snug">
-          <MapPin aria-hidden className="mt-px size-5 shrink-0 text-orange-700" />
-          <span>
-            Embarquement : <strong className="font-semibold">{points[0]!.name}</strong>
-          </span>
-        </p>
-      ) : (
-        points.length > 1 && (
-          <Field label="Point d'embarquement" error={errors.boardingPointId}>
-            <Select
-              value={row.boardingPointId}
-              onChange={(e) => onChange({ ...row, boardingPointId: e.target.value })}
-              aria-invalid={Boolean(errors.boardingPointId)}
-            >
-              <option value="" disabled>
-                Choisir
-              </option>
-              {points.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        )
+      {arret && (
+        <>
+          <PointField
+            label={aller ? `Point d'embarquement à ${arret.name}` : "Point d'embarquement"}
+            points={boardingPoints(trip, arret.id)}
+            stopFare={aller ? arret.fare : null}
+            value={row.boardingPointId}
+            error={errors.boardingPointId}
+            onChange={(boardingPointId) => onChange({ ...row, boardingPointId })}
+          />
+          <PointField
+            label={`Point de descente à ${arret.name}`}
+            points={dropoffPoints(trip, arret.id)}
+            stopFare={arret.fare}
+            value={row.dropoffPointId}
+            error={errors.dropoffPointId}
+            onChange={(dropoffPointId) => onChange({ ...row, dropoffPointId })}
+          />
+          <dl className="space-y-1.5 border-t border-[#e6eef6] pt-3.5 md:col-span-2">
+            {aller && <Ligne nom="Destination">{trip.cities.at(-1)}</Ligne>}
+            <Ligne nom={moi ? "Votre tarif" : `Tarif du passager ${index + 1}`}>
+              <span className="text-lg font-extrabold">{formatMoneyShort(tarif)}</span>
+            </Ligne>
+          </dl>
+        </>
       )}
     </Card>
+  );
+}
+
+/** Lieu précis d'un arrêt. Un seul lieu possible : rien à choisir, on l'indique. */
+function PointField({
+  label,
+  points,
+  stopFare,
+  value,
+  error,
+  onChange,
+}: {
+  label: string;
+  points: PublicBoardingPoint[];
+  /** Tarif de l'arrêt, pour les points qui n'ont pas le leur ; null : sans tarif. */
+  stopFare: number | null;
+  value: string;
+  error?: string;
+  onChange: (id: string) => void;
+}) {
+  if (points.length === 0) return null;
+  if (points.length === 1) {
+    return (
+      <p className="flex items-start gap-2 self-end rounded-xl bg-sky-50 px-3.5 py-3 text-[15px] leading-snug">
+        <MapPin aria-hidden className="mt-px size-5 shrink-0 text-orange-700" />
+        <span>
+          {label} : <strong className="font-semibold">{points[0]!.name}</strong>
+        </span>
+      </p>
+    );
+  }
+  return (
+    <Field label={label} error={error}>
+      <Select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-invalid={Boolean(error)}
+      >
+        <option value="" disabled>
+          Choisir
+        </option>
+        {points.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+            {stopFare !== null && ` · ${formatMoneyShort(p.fare ?? stopFare)}`}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  );
+}
+
+function Ligne({ nom, children }: { nom: string; children: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className="text-muted-foreground">{nom}</dt>
+      <dd className="text-right font-bold whitespace-nowrap">{children}</dd>
+    </div>
   );
 }

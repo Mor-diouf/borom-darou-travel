@@ -159,6 +159,11 @@ export function endsLabel(cities: string[]): string {
   return routeLabel([cities[0]!, cities.at(-1)!]);
 }
 
+export const DIRECTION_LABELS: Record<Direction, string> = {
+  to_campus: "Aller",
+  from_campus: "Retour",
+};
+
 /** Villes d'une ligne dans l'ordre du voyage, comme private.trip_cities. */
 export function travelCities(cities: string[], campus: string, direction: Direction): string[] {
   const aller = [...cities, campus];

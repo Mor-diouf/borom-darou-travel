@@ -15,6 +15,9 @@ export class RpcError extends Error {
   }
 }
 
+const horsLigne = () =>
+  new RpcError("NETWORK", "Connexion impossible. Vérifiez votre réseau puis réessayez.");
+
 /**
  * Attend une réponse de Supabase : les données, ou une RpcError si la base refuse
  * ou si le réseau manque. Exemple : `lire<AdminTrip[]>(supabase.from("admin_trips").select())`.
@@ -30,9 +33,7 @@ export async function lire<T>(
   if (!error) return data as T;
 
   // Statut 0 : la requête n'est jamais arrivée jusqu'à Supabase.
-  if (status === 0) {
-    throw new RpcError("NETWORK", "Connexion impossible. Vérifiez votre réseau puis réessayez.");
-  }
+  if (status === 0) throw horsLigne();
   const { code, details } = parseDbError(error);
   throw new RpcError(code, errorMessage(code, details), details);
 }
@@ -63,7 +64,28 @@ export async function passengerRpc<T>(
   fonction: string,
   params?: Record<string, unknown>,
 ): Promise<T> {
-  const r = await rpc<PassengerReply<T>>(fonction, params);
+  return reussite(await rpc<PassengerReply<T>>(fonction, params));
+}
+
+function reussite<T>(r: PassengerReply<T>): T {
   if (!r.ok) throw new RpcError(r.code, errorMessage(r.code, r.details), r.details);
   return r;
+}
+
+/**
+ * Appelle la fonction en ligne « wave-checkout » (supabase/functions/), seule à
+ * connaître la clé du compte Wave. Actions : payer, verifier, tester.
+ */
+export async function waveRpc<T>(
+  action: "payer" | "verifier" | "tester",
+  params?: Record<string, unknown>,
+): Promise<T> {
+  const { data, error } = await supabase.functions.invoke<PassengerReply<T>>("wave-checkout", {
+    body: { action, ...params },
+  });
+  if (!navigator.onLine) throw horsLigne();
+  if (error || !data) {
+    return reussite<T>({ ok: false, code: "BDT_WAVE_UNAVAILABLE", details: null });
+  }
+  return reussite(data);
 }

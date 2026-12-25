@@ -1,5 +1,5 @@
 import { ArrowLeft } from "lucide-react";
-import { Link, useLocation } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 
 import type { PublicSettings } from "@/lib/domain/public-types";
 
@@ -13,7 +13,8 @@ import { TopNav } from "./nav";
 function retour(pathname: string, search: string): { to: string; titre: string } | null {
   const [, page, ref] = pathname.split("/");
   if (!ref) return null;
-  if (page === "voyages") return { to: "/#voyages", titre: "Détail du départ" };
+  if (page === "universites") return { to: "/#universites", titre: "Choisir un départ" };
+  if (page === "voyages") return { to: "/#universites", titre: "Détail du départ" };
   if (page === "paiement") return { to: "/mes-billets", titre: "Paiement" };
   if (page === "reserver") {
     return { to: search ? pathname : `/voyages/${ref}`, titre: "Réservation" };
@@ -23,14 +24,23 @@ function retour(pathname: string, search: string): { to: string; titre: string }
 
 /** En-tête marine à liseré orange (DESIGN §3.1), compact sur mobile. */
 export function SiteHeader({ settings }: { settings: PublicSettings }) {
-  const { pathname, search } = useLocation();
+  const { pathname, search, key } = useLocation();
+  const navigate = useNavigate();
   const detail = retour(pathname, search);
+  // Départ et réservation : la flèche revient d'où l'on vient (l'université et le
+  // sens choisis). Page ouverte par un lien partagé : elle mène à l'adresse prévue.
+  const arriere = key !== "default" && /^\/(voyages|reserver)\//.test(pathname);
   return (
     <header className="sticky top-0 z-30 border-b-[3px] border-orange-450 bg-navy-900 pt-(--safe-top) text-white print:hidden">
       {detail && (
         <div className="flex h-14 items-center gap-1 px-1.5 md:hidden">
           <Link
             to={detail.to}
+            onClick={(e) => {
+              if (!arriere) return;
+              e.preventDefault();
+              void navigate(-1);
+            }}
             aria-label="Retour"
             className="flex size-11 shrink-0 items-center justify-center rounded-xl active:bg-white/10"
           >
@@ -55,7 +65,7 @@ export function SiteHeader({ settings }: { settings: PublicSettings }) {
               className="h-9 w-auto md:h-[46px]"
             />
           </span>
-          <span className="min-w-0 text-sm whitespace-nowrap min-[360px]:text-base lg:text-lg">
+          <span className="min-w-0 text-[15px] whitespace-nowrap min-[360px]:text-[17px] lg:text-lg">
             <BrandName settings={settings} />
           </span>
         </Link>

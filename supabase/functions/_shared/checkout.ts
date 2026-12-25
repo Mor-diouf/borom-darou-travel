@@ -24,7 +24,8 @@ type Preparation =
   | Refus
   | { ok: true; amount: number; url: string; close: string[] }
   | { ok: true; amount: number; payment_id: string; url?: undefined; close: string[] };
-type Sessions = Refus | { ok: true; sessions: { payment_id: string; session_id: string }[] };
+type Sessions =
+  Refus | { ok: true; paid: boolean; sessions: { payment_id: string; session_id: string }[] };
 
 const refus = (code: string): Response => json({ ok: false, code });
 
@@ -73,7 +74,7 @@ async function verifier(env: Env, fetch: Fetch, session: string, booking: string
     p_booking_id: booking,
   });
   if (!r.ok) return json(r);
-  let paid = false;
+  let paid = r.paid;
   for (const { payment_id, session_id } of r.sessions) {
     const s = await getSession(cle, fetch, session_id);
     const montant = paidAmount(s);

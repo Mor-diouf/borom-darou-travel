@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Réservation de places pour les caravanes étudiantes UASZ Ziguinchor ⇄ Dakar",
+  "description": "Réservation de places pour les caravanes étudiantes, par université",
   "engines": {
     "node": ">=22.13"
   },

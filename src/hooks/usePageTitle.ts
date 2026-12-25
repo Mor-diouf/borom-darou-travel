@@ -1,10 +1,12 @@
 import { useEffect } from "react";
 
-const SITE = "BOROM DAROU TRAVEL";
+import { DEFAULT_SETTINGS, fullBrand } from "@/lib/domain/public-types";
 
-/** Titre de l'onglet : « Conditions de voyage · BOROM DAROU TRAVEL ». */
+/** Titre de l'onglet : « Conditions de voyage · BROM DAROU TRAVEL ». */
 export function usePageTitle(titre?: string) {
   useEffect(() => {
-    document.title = titre ? `${titre} · ${SITE}` : `${SITE} · UASZ — Caravanes étudiantes`;
+    document.title = titre
+      ? `${titre} · ${DEFAULT_SETTINGS.brand_name}`
+      : fullBrand(DEFAULT_SETTINGS);
   }, [titre]);
 }

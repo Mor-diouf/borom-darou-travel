@@ -1,4 +1,4 @@
-import { MapPin, MapPinned } from "lucide-react";
+import { MapPinned } from "lucide-react";
 
 import { ShareTrip } from "@/components/trips/share-trip";
 import { TripGate } from "@/components/trips/trip-gate";
@@ -9,19 +9,20 @@ import { Notice } from "@/components/ui/notice";
 import { StickyBar } from "@/components/ui/sticky-bar";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { useSettings } from "@/hooks/useSettings";
-import { formatMoney, formatMoneyShort } from "@/lib/domain/money";
-import { fullBrand, terminusOf, type PublicTripDetail } from "@/lib/domain/public-types";
-import { formatClock, formatLongDateTime } from "@/lib/domain/time";
+import { formatMoneyShort } from "@/lib/domain/money";
+import { fullBrand, routeLabel, type PublicTripDetail } from "@/lib/domain/public-types";
+import { formatLongDateTime } from "@/lib/domain/time";
 import { env } from "@/lib/env";
 
-/** Fiche d'un départ : horaires, arrêts, tarifs, points d'embarquement, partage. */
+/** Fiche d'un départ : arrêts, points, tarifs, horaires, partage. */
 export function Voyage() {
   return <TripGate>{(trip) => <Fiche trip={trip} />}</TripGate>;
 }
 
 function Fiche({ trip }: { trip: PublicTripDetail }) {
   const settings = useSettings();
-  const trajet = `${trip.origin} → ${terminusOf(trip.origin)}`;
+  const trajet = routeLabel(trip.cities);
+  const aller = trip.direction === "to_campus";
   usePageTitle(trajet);
 
   const reserver = !trip.is_open ? null : trip.free_seats === 0 ? (
@@ -42,7 +43,7 @@ function Fiche({ trip }: { trip: PublicTripDetail }) {
           <h1>
             <TripRoute
               trip={trip}
-              className="text-[clamp(1.25rem,6vw,1.5rem)] tracking-tight md:text-4xl"
+              className="text-[clamp(1.1rem,5.6vw,1.5rem)] tracking-tight md:text-4xl"
             />
           </h1>
           <div className="flex items-center gap-10 border-t border-[#e6eef6] pt-4 md:pt-6">
@@ -60,24 +61,19 @@ function Fiche({ trip }: { trip: PublicTripDetail }) {
 
       <div className="grid items-start gap-4 md:grid-cols-2 md:gap-5">
         <Card className="space-y-3">
-          <SectionTitle>
-            {trip.origin === "Dakar" ? "Lieux de montée et tarifs" : "Arrêts et tarifs"}
-          </SectionTitle>
+          <SectionTitle>{aller ? "Lieux d'embarquement" : "Destinations"} et tarifs</SectionTitle>
           <StopsLine trip={trip} />
           <p className="rounded-xl bg-sky-50 p-3.5 text-[15px] leading-snug">
-            Vous payez <strong>{formatMoney(settings.deposit_amount)}</strong> par passager pour
-            réserver. Le reste se paie le jour du départ auprès de l&apos;organisateur.
+            Vous payez le tarif complet par <strong>Wave</strong> en réservant. Rien d&apos;autre à
+            payer le jour du départ.
           </p>
         </Card>
         <div className="space-y-4 md:space-y-5">
           <Card className="space-y-4">
             <SectionTitle>Horaires</SectionTitle>
             <Schedule trip={trip} gatheringHours={settings.gathering_hours} />
-          </Card>
-          <Card className="space-y-4">
-            <SectionTitle>Embarquement</SectionTitle>
-            <BoardingPoints trip={trip} />
-            {trip.origin === "Ziguinchor" && settings.meeting_point_maps_url && (
+            {/* La carte des réglages est celle du rendez-vous de l'UASZ. */}
+            {!aller && trip.university.id === "ziguinchor" && settings.meeting_point_maps_url && (
               <ButtonAnchor variant="outline" href={settings.meeting_point_maps_url} block>
                 <MapPinned aria-hidden /> Voir sur la carte
               </ButtonAnchor>
@@ -110,42 +106,6 @@ function Fiche({ trip }: { trip: PublicTripDetail }) {
           {reserver}
         </StickyBar>
       )}
-    </div>
-  );
-}
-
-/** Depuis Ziguinchor : un lieu de départ. Depuis Dakar : un ou plusieurs points par arrêt. */
-function BoardingPoints({ trip }: { trip: PublicTripDetail }) {
-  const lieux: { nom: string; points?: string[] }[] =
-    trip.origin === "Ziguinchor"
-      ? trip.boarding_points.filter((b) => b.stop_id === null).map((b) => ({ nom: b.name }))
-      : trip.stops
-          .map((s) => ({
-            nom: s.name,
-            points: trip.boarding_points.filter((b) => b.stop_id === s.id).map((b) => b.name),
-          }))
-          .filter((l) => l.points.length > 0);
-  return (
-    <div className="space-y-3">
-      <p>
-        {trip.origin === "Dakar" ? "Premier embarquement" : "Embarquement"} à{" "}
-        <strong>{formatClock(trip.boarding_time)}</strong>
-      </p>
-      <ul className="space-y-2.5">
-        {(lieux.length > 0 ? lieux : [{ nom: "Lieu à préciser" }]).map((lieu) => (
-          <li key={lieu.nom} className="flex items-start gap-2.5 leading-snug">
-            <MapPin aria-hidden className="mt-0.5 size-5 shrink-0 text-orange-700" />
-            <span>
-              <strong className="font-semibold">{lieu.nom}</strong>
-              {lieu.points && (
-                <span className="block text-[15px] text-muted-foreground">
-                  {lieu.points.join(" · ")}
-                </span>
-              )}
-            </span>
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

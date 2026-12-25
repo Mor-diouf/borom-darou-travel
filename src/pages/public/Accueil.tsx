@@ -1,10 +1,10 @@
-import { BusFront, Luggage, School, Snowflake } from "lucide-react";
+import { GraduationCap, Luggage, School, Snowflake } from "lucide-react";
 
 import { PendingReminder } from "@/components/booking/pending-reminder";
 import { WaveEdge } from "@/components/brand/waves";
 import { ContactBox } from "@/components/info/contact-box";
 import { Steps } from "@/components/info/steps";
-import { TripList } from "@/components/trips/trip-list";
+import { UniversityList } from "@/components/trips/university-list";
 import { ButtonLink } from "@/components/ui/button";
 import { SectionTitle } from "@/components/ui/card";
 import { SLOGAN } from "@/content/avantages";
@@ -22,8 +22,8 @@ export function Accueil() {
   const settings = useSettings();
   return (
     <>
-      {/* Bandeau marine sur toute la largeur. Bas sur un téléphone : le premier
-          départ se voit sans faire défiler la page. */}
+      {/* Bandeau marine sur toute la largeur. Bas sur un téléphone : les universités
+          se voient sans faire défiler la page. */}
       <section className="plein relative -mt-5 overflow-hidden bg-linear-[120deg] from-navy-950 via-navy-900 to-navy-600 text-white md:-mt-8">
         {/* Lueur bleue derrière le bus */}
         <div
@@ -32,14 +32,14 @@ export function Accueil() {
         />
         <div className="relative mx-auto grid max-w-[66rem] grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-center px-4 pt-6 pb-13 md:grid-cols-2 md:pt-10 md:pb-24">
           <div className="relative z-10">
-            <p className="text-sm font-bold text-orange-400 md:text-lg">Ziguinchor ⇄ Dakar</p>
+            <p className="text-sm font-bold text-orange-400 md:text-lg">Caravanes étudiantes</p>
             <h1 className="mt-1 text-[clamp(1.55rem,7.6vw,2.2rem)] leading-[1.08] font-extrabold tracking-tight md:text-6xl">
-              {settings.tagline || "Caravanes étudiantes"}
+              {settings.tagline || "Réservez par université"}
             </h1>
             <p className="mt-2.5 text-sm leading-snug text-white/85 md:mt-4 md:text-xl">{SLOGAN}</p>
             <div className="mt-7 hidden gap-3 md:flex">
-              <ButtonLink to="/#voyages" size="lg" className="px-5 whitespace-nowrap lg:px-7">
-                <BusFront aria-hidden /> Voir les départs
+              <ButtonLink to="/#universites" size="lg" className="px-5 whitespace-nowrap lg:px-7">
+                <GraduationCap aria-hidden /> Choisir mon université
               </ButtonLink>
               <ButtonLink
                 to="/mes-billets"
@@ -66,9 +66,9 @@ export function Accueil() {
       <div className="mt-3 space-y-8 md:mt-4 md:space-y-12">
         <PendingReminder />
 
-        <section id="voyages" className="scroll-mt-20 space-y-4">
-          <SectionTitle className="md:text-3xl">Prochains départs</SectionTitle>
-          <TripList />
+        <section id="universites" className="scroll-mt-20 space-y-4">
+          <SectionTitle className="md:text-3xl">Choisissez votre université</SectionTitle>
+          <UniversityList />
           <ContactBox settings={settings} />
         </section>
 

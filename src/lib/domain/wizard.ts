@@ -8,7 +8,7 @@
  *            lieu de rendez-vous de l'université.
  */
 import { identityKey, isValidPhone, normalizePhone } from "./identity";
-import type { PublicBoardingPoint, PublicTripDetail } from "./public-types";
+import type { PublicBoardingPoint, PublicStop, PublicTripDetail } from "./public-types";
 
 export interface WizardRow {
   fullName: string;
@@ -30,7 +30,10 @@ export const emptyRow = (): WizardRow => ({
 type Points = Pick<PublicTripDetail, "direction" | "boarding_points">;
 type Voyage = Points & Pick<PublicTripDetail, "stops">;
 
-const pointsDe = (trip: Points, stopId: string | null): PublicBoardingPoint[] =>
+const pointsDe = (
+  trip: Pick<Points, "boarding_points">,
+  stopId: string | null,
+): PublicBoardingPoint[] =>
   trip.boarding_points.filter((b) => b.stop_id === stopId).sort((a, b) => a.position - b.position);
 
 /** Où l'on peut monter pour cet arrêt. */
@@ -69,6 +72,16 @@ export function fareOf(
     (b) => b.stop_id === arret.id && [row.boardingPointId, row.dropoffPointId].includes(b.id),
   );
   return point?.fare ?? arret.fare;
+}
+
+/** Tarifs d'un arrêt : ils peuvent changer d'un point à l'autre. */
+export function stopFares(
+  trip: Pick<PublicTripDetail, "boarding_points">,
+  stop: PublicStop,
+): { min: number; max: number } {
+  const points = pointsDe(trip, stop.id).map((p) => p.fare ?? stop.fare);
+  const tarifs = points.length > 0 ? points : [stop.fare];
+  return { min: Math.min(...tarifs), max: Math.max(...tarifs) };
 }
 
 /** Montant à payer pour tout le groupe. */

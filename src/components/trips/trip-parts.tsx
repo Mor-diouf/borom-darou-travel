@@ -1,9 +1,9 @@
-import { Bus, BusFront, CalendarClock, CalendarDays, Clock } from "lucide-react";
+import { Bus, BusFront, CalendarClock, CalendarDays, Clock, MapPin } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { gatheringAt } from "@/lib/domain/deadlines";
 import { formatMoneyShort } from "@/lib/domain/money";
-import { terminusOf, type PublicTrip, type PublicTripDetail } from "@/lib/domain/public-types";
+import type { PublicBoardingPoint, PublicTrip, PublicTripDetail } from "@/lib/domain/public-types";
 import { formatClock, formatDay, formatLongDateTime, formatTime } from "@/lib/domain/time";
 import { cn } from "@/lib/utils";
 
@@ -62,15 +62,27 @@ export function RouteLine({
   );
 }
 
-/** Trajet complet d'un bus. */
+/** Trajet complet d'un bus ; les villes du milieu sont écrites dessous. */
 export function TripRoute({
   trip,
+  via = true,
   className,
 }: {
-  trip: Pick<PublicTrip, "origin">;
+  trip: Pick<PublicTrip, "cities">;
+  via?: boolean;
   className?: string;
 }) {
-  return <RouteLine from={trip.origin} to={terminusOf(trip.origin)} className={className} />;
+  const milieu = trip.cities.slice(1, -1);
+  return (
+    <span className="block">
+      <RouteLine from={trip.cities[0]!} to={trip.cities.at(-1)!} className={className} />
+      {via && milieu.length > 0 && (
+        <span className="mt-1 block text-center text-[15px] font-medium tracking-normal text-muted-foreground">
+          par {milieu.join(" et ")}
+        </span>
+      )}
+    </span>
+  );
 }
 
 /** Embarquement, départ et places : les trois chiffres qui font choisir un bus. */
@@ -100,14 +112,27 @@ export function TripFacts({ trip, className }: { trip: PublicTrip; className?: s
   );
 }
 
-/** Rassemblement, départ et fin des inscriptions. */
-export function Schedule({ trip, gatheringHours }: { trip: PublicTrip; gatheringHours: number }) {
+/** Rassemblement, embarquement, départ et fin des inscriptions. */
+export function Schedule({
+  trip,
+  gatheringHours,
+}: {
+  trip: PublicTripDetail;
+  gatheringHours: number;
+}) {
   const depart = new Date(trip.departure_at);
+  // Au retour, tout le monde monte au même endroit : le rendez-vous de l'université.
+  const rendezVous = trip.boarding_points.filter((b) => b.stop_id === null).map((b) => b.name);
   const lignes = [
     {
       icon: Clock,
       label: "Rassemblement",
       value: formatLongDateTime(gatheringAt(depart, gatheringHours)),
+    },
+    {
+      icon: MapPin,
+      label: rendezVous.length > 0 ? "Embarquement" : "Premier embarquement",
+      value: [formatClock(trip.boarding_time), ...rendezVous].join(" · "),
     },
     { icon: Bus, label: "Départ", value: formatLongDateTime(depart) },
     {
@@ -132,62 +157,80 @@ export function Schedule({ trip, gatheringHours }: { trip: PublicTrip; gathering
 }
 
 /**
- * Ligne du bus, arrêt par arrêt, avec les tarifs. Depuis Ziguinchor, chaque
- * arrêt est une destination ; depuis Dakar, c'est un lieu de montée.
+ * Ligne du bus, arrêt par arrêt, avec les points et les tarifs. À l'aller, chaque
+ * arrêt est un lieu de montée ; au retour, c'est une destination.
  */
-export function StopsLine({ trip }: { trip: Pick<PublicTripDetail, "origin" | "stops"> }) {
-  const versDakar = trip.origin === "Ziguinchor";
-  const bout = (nom: string, detail: string) => ({ id: nom, nom, detail, fare: null, bout: true });
-  const arrets = trip.stops.map((s, i) => ({
+export function StopsLine({ trip }: { trip: PublicTripDetail }) {
+  const aller = trip.direction === "to_campus";
+  const campus = {
+    id: "campus",
+    nom: trip.university.name,
+    points: [] as PublicBoardingPoint[],
+    fare: null,
+  };
+  const arrets = trip.stops.map((s) => ({
     id: s.id,
     nom: s.name,
-    detail: null,
+    // Un point unique au nom de l'arrêt n'apprend rien : on ne le répète pas.
+    points: trip.boarding_points.filter((b) => b.stop_id === s.id && b.name !== s.name),
     fare: s.fare,
-    // Premier lieu de montée depuis Dakar, dernier arrêt depuis Ziguinchor
-    bout: i === (versDakar ? trip.stops.length - 1 : 0),
   }));
-  const lignes = versDakar
-    ? [bout("Ziguinchor", "Départ"), ...arrets]
-    : [...arrets, bout("Ziguinchor", "Arrivée")];
+  const lignes = aller ? [...arrets, campus] : [campus, ...arrets];
   return (
     <ol>
-      {lignes.map((l, i) => (
-        <li key={l.id} className="flex items-stretch gap-3">
-          {/* Le trait de la ligne et son point */}
-          <span aria-hidden className="relative flex w-4 shrink-0 items-center justify-center">
+      {lignes.map((l, i) => {
+        const bout = i === 0 || i === lignes.length - 1;
+        return (
+          <li key={l.id} className="flex items-stretch gap-3">
+            {/* Le trait de la ligne et son point */}
+            <span aria-hidden className="relative flex w-4 shrink-0 items-center justify-center">
+              <span
+                className={cn(
+                  "absolute left-1/2 w-0.5 -translate-x-1/2 bg-sky-500/40",
+                  i === 0 ? "top-1/2" : "top-0",
+                  i === lignes.length - 1 ? "bottom-1/2" : "bottom-0",
+                )}
+              />
+              <span
+                className={cn(
+                  "relative rounded-full",
+                  bout ? "size-4 border-4 border-orange-450 bg-white" : "size-2.5 bg-sky-500",
+                )}
+              />
+            </span>
             <span
               className={cn(
-                "absolute left-1/2 w-0.5 -translate-x-1/2 bg-sky-500/40",
-                i === 0 ? "top-1/2" : "top-0",
-                i === lignes.length - 1 ? "bottom-1/2" : "bottom-0",
+                "flex min-h-11 flex-1 items-center justify-between gap-3 py-1.5",
+                i < lignes.length - 1 && "border-b border-[#e6eef6]",
               )}
-            />
-            <span
-              className={cn(
-                "relative rounded-full",
-                l.bout ? "size-4 border-4 border-orange-450 bg-white" : "size-2.5 bg-sky-500",
-              )}
-            />
-          </span>
-          <span
-            className={cn(
-              "flex min-h-11 flex-1 items-center justify-between gap-3 py-1.5",
-              i < lignes.length - 1 && "border-b border-[#e6eef6]",
-            )}
-          >
-            <span className={l.bout ? "font-bold" : "font-medium"}>{l.nom}</span>
-            {l.fare === null ? (
-              <span className="text-sm text-muted-foreground">{l.detail}</span>
-            ) : l.fare > 0 ? (
-              <span className="font-bold whitespace-nowrap tabular-nums">
-                {formatMoneyShort(l.fare)}
+            >
+              <span className="min-w-0 leading-snug">
+                <span className={bout ? "font-bold" : "font-medium"}>{l.nom}</span>
+                {l.points.length > 0 && (
+                  <span className="block text-sm text-muted-foreground">
+                    {l.points
+                      .map((p) =>
+                        p.fare === null || p.fare === l.fare
+                          ? p.name
+                          : `${p.name} (${formatMoneyShort(p.fare)})`,
+                      )
+                      .join(" · ")}
+                  </span>
+                )}
               </span>
-            ) : (
-              <span className="text-sm text-muted-foreground">Non desservi</span>
-            )}
-          </span>
-        </li>
-      ))}
+              {l.fare === null ? (
+                <span className="text-sm text-muted-foreground">
+                  {aller ? "Arrivée" : "Départ"}
+                </span>
+              ) : (
+                <span className="font-bold whitespace-nowrap tabular-nums">
+                  {formatMoneyShort(l.fare)}
+                </span>
+              )}
+            </span>
+          </li>
+        );
+      })}
     </ol>
   );
 }

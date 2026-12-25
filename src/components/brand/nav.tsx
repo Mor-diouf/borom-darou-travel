@@ -6,10 +6,10 @@ import { cn } from "@/lib/utils";
 const ITEMS = [
   { to: "/", label: "Accueil", icon: House, match: (p: string) => p === "/" },
   {
-    to: "/#voyages",
+    to: "/#universites",
     label: "Réserver",
     icon: BusFront,
-    match: (p: string) => p.startsWith("/reserver") || p.startsWith("/voyages"),
+    match: (p: string) => /^\/(universites|voyages|reserver)/.test(p),
   },
   {
     to: "/mes-billets",

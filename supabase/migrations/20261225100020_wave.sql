@@ -144,7 +144,10 @@ begin
   if not private.allow_attempt('wave-check', p_booking_id::text, 60, 600) then
     return private.refusal('BDT_RATE_LIMITED');
   end if;
-  return jsonb_build_object('ok', true, 'sessions', (
+  return jsonb_build_object('ok', true,
+    -- Déjà signalé par Wave (son message est arrivé avant l'étudiant)
+    'paid', exists (select 1 from public.wave_payments w where w.booking_id = p_booking_id and w.status = 'paid'),
+    'sessions', (
     select coalesce(jsonb_agg(jsonb_build_object('payment_id', w.id, 'session_id', w.session_id)
                     order by w.created_at desc), '[]')
     from public.wave_payments w

@@ -3,22 +3,19 @@ import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Field, Input, Select } from "@/components/ui/field";
+import { Field, Input } from "@/components/ui/field";
 import { Notice } from "@/components/ui/notice";
 import type { MyBooking } from "@/lib/domain/booking-types";
 import { formatPhone, normalizePhone } from "@/lib/domain/identity";
-import { METHOD_LABELS } from "@/lib/domain/public-types";
-import type { PaymentMethod } from "@/lib/domain/types";
 import { passengerRpc } from "@/lib/rpc";
 import { KEYS, read } from "@/lib/storage";
 
 /**
- * Indices facultatifs pour l'organisateur : moyen de paiement, numéro qui a payé,
- * référence. Rien n'est obligatoire : c'est lui qui vérifie l'argent reçu.
+ * Mode manuel : indices facultatifs pour l'organisateur (numéro qui a payé,
+ * référence). Rien n'est obligatoire : c'est lui qui vérifie l'argent reçu.
  */
 export function PaymentInfoForm({ booking }: { booking: MyBooking }) {
   const queryClient = useQueryClient();
-  const [method, setMethod] = useState<PaymentMethod>(booking.payment_method ?? "wave");
   const [phone, setPhone] = useState(formatPhone(booking.payer_phone ?? booking.booker_phone));
   const [reference, setReference] = useState(booking.payment_reference ?? "");
   const envoi = useMutation({
@@ -26,7 +23,6 @@ export function PaymentInfoForm({ booking }: { booking: MyBooking }) {
       passengerRpc("passenger_update_payment_info", {
         p_session: read<string>(KEYS.session),
         p_booking_id: booking.id,
-        p_method: method,
         p_payer_phone: normalizePhone(phone) || null,
         p_reference: reference.trim() || null,
       }),
@@ -54,16 +50,7 @@ export function PaymentInfoForm({ booking }: { booking: MyBooking }) {
           envoi.mutate();
         }}
       >
-        <Field label="Payé avec">
-          <Select value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
-            {Object.entries(METHOD_LABELS).map(([valeur, nom]) => (
-              <option key={valeur} value={valeur}>
-                {nom}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Numéro qui a payé">
+        <Field label="Numéro Wave qui a payé">
           <Input
             type="tel"
             inputMode="tel"
@@ -72,11 +59,7 @@ export function PaymentInfoForm({ booking }: { booking: MyBooking }) {
             onChange={(e) => setPhone(e.target.value)}
           />
         </Field>
-        <Field
-          label="Référence du paiement"
-          hint="Elle figure sur le reçu de votre application de paiement."
-          className="md:col-span-2"
-        >
+        <Field label="Référence du paiement" hint="Elle figure sur le reçu de Wave.">
           <Input
             value={reference}
             maxLength={90}

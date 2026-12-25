@@ -1,21 +1,25 @@
 import { Card, SectionTitle } from "@/components/ui/card";
+import { CANCELLATION_FEE } from "@/content/conditions";
+import { holdLabel } from "@/lib/domain/deadlines";
 import { formatMoney } from "@/lib/domain/money";
 import type { PublicSettings } from "@/lib/domain/public-types";
 
 /** « Réserver en 3 étapes » : le parcours complet, en une lecture. */
-export function Steps({ settings }: { settings: PublicSettings }) {
+export function Steps({ settings: s }: { settings: PublicSettings }) {
   const etapes = [
     {
-      title: "Choisissez votre départ",
-      text: "Comparez les dates, les arrêts et les places libres, puis inscrivez de 1 à 5 passagers.",
+      title: "Choisissez votre université",
+      text: `Puis le sens, le départ et votre arrêt. Vous pouvez inscrire jusqu'à ${s.max_seats_per_booker} passagers.`,
     },
     {
-      title: `Payez ${formatMoney(settings.deposit_amount)} par passager`,
-      text: `Payez cet acompte avec Wave. Vos places sont gardées ${settings.booking_expiry_hours} heures, le temps que l'organisateur vérifie le paiement.`,
+      title: "Payez avec Wave",
+      text: `Vous payez le tarif complet en une fois. Vos places sont gardées ${holdLabel(s)}, le temps du paiement.`,
     },
     {
       title: "Recevez votre billet",
-      text: "Dès la validation, votre billet électronique apparaît dans « Mes billets ».",
+      text: s.wave_auto
+        ? "Wave confirme le paiement, et votre billet apparaît aussitôt dans « Mes billets »."
+        : "L'organisateur vérifie le paiement, puis votre billet apparaît dans « Mes billets ».",
     },
   ];
   return (
@@ -43,8 +47,8 @@ export function Steps({ settings }: { settings: PublicSettings }) {
           ))}
         </ol>
         <p className="mt-6 border-t border-[#e6eef6] pt-4 text-sm text-muted-foreground">
-          Le reste du tarif se paie le jour du départ auprès de l&apos;organisateur. L&apos;acompte
-          n&apos;est pas remboursable en cas de désistement.
+          Rien d&apos;autre à payer le jour du départ. En cas d&apos;annulation définitive après le
+          paiement, {formatMoney(CANCELLATION_FEE)} par personne sont retenus.
         </p>
       </Card>
     </section>

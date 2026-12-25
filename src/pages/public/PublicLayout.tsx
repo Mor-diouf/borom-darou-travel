@@ -42,7 +42,7 @@ export function PublicLayout() {
       </main>
       {!reservation && <SiteFooter settings={settings} />}
       {!barreAction && <BottomNav />}
-      {/* Remonte en haut à chaque nouvelle page et suit les liens « /#voyages » */}
+      {/* Remonte en haut à chaque nouvelle page et suit les liens « /#universites » */}
       <ScrollRestoration />
     </div>
   );

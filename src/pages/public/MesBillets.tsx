@@ -72,7 +72,7 @@ export function MesBillets() {
         <Card className="flex flex-col items-center gap-3 py-10 text-center">
           <TicketIcon aria-hidden className="size-10 text-sky-700" />
           <p className="font-semibold">Aucun voyage à venir.</p>
-          <ButtonLink to="/#voyages">Voir les départs</ButtonLink>
+          <ButtonLink to="/#universites">Voir les départs</ButtonLink>
         </Card>
       )}
 

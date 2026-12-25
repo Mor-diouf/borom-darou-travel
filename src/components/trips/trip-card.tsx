@@ -16,8 +16,13 @@ export function TripCard({ trip }: { trip: PublicTrip }) {
     <article className="relative flex flex-col overflow-hidden rounded-[20px] bg-white shadow-card">
       <TripBand trip={trip} />
       <div className="space-y-4 px-5 pt-5 pb-1">
+        {/* Le trajet complet est déjà dans le titre du groupe (Universite.tsx). */}
         <h3>
-          <TripRoute trip={trip} className="text-xl tracking-tight" />
+          <TripRoute
+            trip={trip}
+            via={false}
+            className="text-xl tracking-tight max-[359px]:text-lg"
+          />
         </h3>
         <TripFacts trip={trip} />
       </div>

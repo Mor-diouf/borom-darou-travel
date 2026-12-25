@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
 import { PassengerFields } from "@/components/booking/passenger-fields";
-import { PriceSummary } from "@/components/booking/price-summary";
 import { Stepper } from "@/components/booking/stepper";
 import { Conditions } from "@/components/info/conditions";
 import { TripGate } from "@/components/trips/trip-gate";
@@ -22,6 +21,7 @@ import { useSettings } from "@/hooks/useSettings";
 import { openPayment, uuid } from "@/lib/browser";
 import type { ReserveResult } from "@/lib/domain/booking-types";
 import { formatPhone } from "@/lib/domain/identity";
+import { holdLabel } from "@/lib/domain/deadlines";
 import { formatMoneyShort } from "@/lib/domain/money";
 import { fullBrand, type PublicTripDetail } from "@/lib/domain/public-types";
 import {
@@ -30,7 +30,7 @@ import {
   toReservePayload,
 } from "@/lib/domain/schemas/reservation";
 import { formatTime } from "@/lib/domain/time";
-import { emptyRow, fareOf, rowErrors, totals, type WizardRow } from "@/lib/domain/wizard";
+import { emptyRow, fareOf, rowErrors, totalOf, type WizardRow } from "@/lib/domain/wizard";
 import { isNative } from "@/lib/native";
 import { passengerRpc, RpcError } from "@/lib/rpc";
 import { KEYS, read } from "@/lib/storage";
@@ -60,7 +60,7 @@ function Assistant({ trip }: { trip: PublicTripDetail }) {
   const errors = rowErrors(trip, rows);
   const complet = errors.every((e) => Object.keys(e).length === 0);
   const auResume = params.has("etape") && complet;
-  const montants = totals(trip, rows, settings.deposit_amount);
+  const total = totalOf(trip, rows);
   const placesMax = Math.min(settings.max_seats_per_booker, trip.free_seats);
 
   function modifier(suivantes: WizardRow[]) {
@@ -69,9 +69,8 @@ function Assistant({ trip }: { trip: PublicTripDetail }) {
   }
 
   function ajouter() {
-    // Un groupe descend souvent au même arrêt : on reprend celui du premier passager.
-    const { stopId, boardingPointId } = rows[0]!;
-    modifier([...rows, { ...emptyRow(), stopId, boardingPointId }]);
+    // Un groupe voyage souvent ensemble : on reprend l'arrêt du premier passager.
+    modifier([...rows, { ...rows[0]!, fullName: "", phone: "" }]);
   }
 
   function continuer() {
@@ -97,7 +96,11 @@ function Assistant({ trip }: { trip: PublicTripDetail }) {
         bookerPhone: rows[0]!.phone,
         accept: true,
         collectiveConsent: collectif,
-        passengers: rows.map((r) => ({ ...r, fare: fareOf(trip, r.stopId) })),
+        passengers: rows.map((r) => ({
+          ...r,
+          dropoffPointId: r.dropoffPointId || null,
+          fare: fareOf(trip, r),
+        })),
         requestId: demande.current.id,
         website,
       });
@@ -115,7 +118,7 @@ function Assistant({ trip }: { trip: PublicTripDetail }) {
       openSession(reponse.session);
       keepNewBooking(reponse);
       brouillons.delete(trip.id);
-      openPayment(reponse.payment_url);
+      openPayment(reponse.payment_url); // vide en mode automatique : on paie sur la page suivante
       void navigate(`/paiement/${reponse.booking_id}`, { replace: true });
     },
     // Tarif changé, bus complet… : on relit le voyage pour afficher les bons chiffres.
@@ -141,18 +144,21 @@ function Assistant({ trip }: { trip: PublicTripDetail }) {
         <Resume
           trip={trip}
           rows={rows}
-          montants={montants}
+          total={total}
           erreur={reserver.error?.message}
           enCours={reserver.isPending}
           onReserver={(collectif, website) => reserver.mutate({ collectif, website })}
         />
       ) : !ouvert ? (
-        <Notice tone="warning" title={trip.is_open ? "Ce bus est complet" : "Inscriptions fermées"}>
+        <Card className="space-y-4">
+          <h1 className="text-2xl font-extrabold tracking-tight">
+            {trip.is_open ? "Ce bus est complet" : "Inscriptions fermées"}
+          </h1>
           <p>Choisissez un autre départ, ou contactez l&apos;organisateur.</p>
-          <ButtonLink to="/#voyages" variant="navy" className="mt-2">
+          <ButtonLink to={`/universites/${trip.university.id}`} variant="navy">
             Voir les autres départs
           </ButtonLink>
-        </Notice>
+        </Card>
       ) : (
         <form
           ref={formulaire}
@@ -192,9 +198,9 @@ function Assistant({ trip }: { trip: PublicTripDetail }) {
             </p>
           )}
           <Button type="submit" size="lg" className="ml-auto hidden md:flex">
-            Continuer · {formatMoneyShort(montants.payNow)}
+            Continuer · {formatMoneyShort(total)}
           </Button>
-          <StickyBar info={<Montant label="À payer maintenant" valeur={montants.payNow} />}>
+          <StickyBar info={<Montant label="Total" valeur={total} />}>
             <Button type="submit" size="lg">
               Continuer
             </Button>
@@ -220,14 +226,14 @@ function Montant({ label, valeur }: { label: string; valeur: number }) {
 function Resume({
   trip,
   rows,
-  montants,
+  total,
   erreur,
   enCours,
   onReserver,
 }: {
   trip: PublicTripDetail;
   rows: WizardRow[];
-  montants: ReturnType<typeof totals>;
+  total: number;
   erreur?: string;
   enCours: boolean;
   onReserver: (collectif: boolean, website: string) => void;
@@ -290,14 +296,18 @@ function Resume({
                 <p className="font-bold wrap-anywhere">{r.fullName.trim()}</p>
                 <p className="text-[15px] text-muted-foreground">{formatPhone(r.phone)}</p>
                 <p className="text-[15px] text-muted-foreground">
-                  {trip.origin === "Dakar" ? "Montée" : "Descente"} : {nomArret(r.stopId)}
+                  Embarquement : {trip.direction === "to_campus" && `${nomArret(r.stopId)}, `}
+                  {nomPoint(r.boardingPointId)}
                 </p>
-                <p className="text-[15px] text-muted-foreground">
-                  Embarquement : {nomPoint(r.boardingPointId)}
-                </p>
+                {trip.direction === "from_campus" && (
+                  <p className="text-[15px] text-muted-foreground">
+                    Destination : {nomArret(r.stopId)}
+                    {r.dropoffPointId && `, ${nomPoint(r.dropoffPointId)}`}
+                  </p>
+                )}
               </div>
               <p className="font-bold whitespace-nowrap tabular-nums">
-                {formatMoneyShort(fareOf(trip, r.stopId))}
+                {formatMoneyShort(fareOf(trip, r))}
               </p>
             </li>
           ))}
@@ -305,10 +315,21 @@ function Resume({
       </Card>
 
       <Card>
-        <PriceSummary {...montants} count={rows.length} />
+        <dl className="flex items-center justify-between gap-3 rounded-xl bg-navy-900 px-4 py-3 text-white">
+          <dt className="leading-tight font-semibold">
+            Total
+            <span className="block text-sm font-normal text-white/80">
+              Paiement intégral par Wave
+            </span>
+          </dt>
+          <dd className="text-2xl font-extrabold tracking-tight whitespace-nowrap text-orange-400">
+            {formatMoneyShort(total)}
+          </dd>
+        </dl>
         <p className="mt-3 text-sm leading-snug text-muted-foreground">
-          Vos places sont gardées {settings.booking_expiry_hours} heures, le temps que
-          l&apos;organisateur vérifie votre paiement.
+          {settings.wave_auto
+            ? `Vous avez ${holdLabel(settings)} pour payer. Rien d'autre à payer le jour du départ.`
+            : `Vos places sont gardées ${holdLabel(settings)}, le temps que l'organisateur vérifie votre paiement. Rien d'autre à payer le jour du départ.`}
         </p>
       </Card>
 
@@ -357,11 +378,9 @@ function Resume({
       )}
 
       <Button type="submit" size="lg" disabled={enCours} className="ml-auto hidden md:flex">
-        {enCours
-          ? "Réservation en cours…"
-          : `Réserver et payer ${formatMoneyShort(montants.payNow)}`}
+        {enCours ? "Réservation en cours…" : `Réserver et payer ${formatMoneyShort(total)}`}
       </Button>
-      <StickyBar info={<Montant label="À payer" valeur={montants.payNow} />}>
+      <StickyBar info={<Montant label="À payer" valeur={total} />}>
         <Button type="submit" size="lg" disabled={enCours} className="px-5">
           {enCours ? "En cours…" : "Réserver et payer"}
         </Button>

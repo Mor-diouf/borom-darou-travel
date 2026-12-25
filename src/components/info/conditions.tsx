@@ -123,8 +123,8 @@ export function Conditions({ settings }: { settings: PublicSettings }) {
       ))}
 
       <p className="text-sm text-muted-foreground">
-        Une place n&apos;est acquise qu&apos;après la validation de votre acompte par le
-        responsable. Conservez votre code : avec votre numéro, il ouvre « Mes billets ».
+        Une place n&apos;est acquise qu&apos;après la confirmation de votre paiement. Conservez
+        votre code : avec votre numéro, il ouvre « Mes billets ».
       </p>
 
       <div className="rounded-xl bg-navy-900 p-5 text-center text-white">

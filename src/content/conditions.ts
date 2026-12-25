@@ -1,14 +1,18 @@
 /**
- * Les 13 conditions de voyage (reprises de legacy/app/rules.jsx, adaptées à
- * l'acompte unique). Les montants et délais viennent des réglages.
- * À FAIRE RELIRE par l'organisateur en phase 4, avant leur affichage.
+ * Les 13 conditions de voyage (reprises de legacy/app/rules.jsx, adaptées au
+ * paiement intégral). Les délais viennent des réglages. Changer un texte oblige à
+ * changer aussi POLICY_VERSION.
  * Mise en forme : **gras**, rendu par <RichText>.
  */
+import { holdLabel } from "@/lib/domain/deadlines";
 import { formatMoney } from "@/lib/domain/money";
 import type { PublicSettings } from "@/lib/domain/public-types";
 
 /** Version des conditions enregistrée avec chaque réservation. */
-export const POLICY_VERSION = "BDT-13-v4";
+export const POLICY_VERSION = "BDT-13-v5";
+
+/** Retenue par personne pour une annulation définitive après paiement (règle de la 1re version). */
+export const CANCELLATION_FEE = 1500;
 
 export type ConditionIcon =
   | "clock"
@@ -39,14 +43,13 @@ export interface ConditionGroup {
 
 type Regles = Pick<
   PublicSettings,
-  "deposit_amount" | "booking_expiry_hours" | "gathering_hours" | "notice_hours"
+  "wave_auto" | "booking_expiry_hours" | "gathering_hours" | "notice_hours"
 >;
 
 const heures = (n: number) => `${n} heure${n > 1 ? "s" : ""}`;
 
 export function conditionGroups(s: Regles): ConditionGroup[] {
-  const acompte = formatMoney(s.deposit_amount);
-  const exemples = [8000, 8500];
+  const retenue = formatMoney(CANCELLATION_FEE);
   return [
     {
       title: "Organisation et embarquement",
@@ -77,19 +80,14 @@ export function conditionGroups(s: Regles): ConditionGroup[] {
       title: "Réservation et paiement",
       items: [
         {
-          title: "Réservation par acompte",
+          title: "Paiement intégral par Wave",
           icon: "wallet",
-          body: `Pour réserver, versez **${acompte} par personne**. Pour un groupe, multipliez cet acompte par le nombre de passagers. Vos places sont gardées **${heures(s.booking_expiry_hours)}**, le temps que le responsable vérifie votre paiement. Sans validation dans ce délai, la réservation expire et les places sont libérées.`,
-          example: {
-            caption: "Exemples en F CFA",
-            head: ["Tarif", "Acompte", "Reste à payer"],
-            rows: exemples.map((n) => [n, s.deposit_amount, n - s.deposit_amount]),
-          },
+          body: "Pour réserver, payez **le tarif complet de votre arrêt par Wave**, pour chaque passager inscrit. Il n'y a pas d'acompte et rien d'autre à payer le jour du départ. Vérifiez votre arrêt et votre point d'embarquement avant de payer.",
         },
         {
-          title: "Reste à payer le jour du départ",
+          title: "Délai de paiement",
           icon: "hourglass",
-          body: "Le reste du tarif se paie **au responsable, le jour du départ**. Son montant dépend de votre arrêt et figure sur votre billet.",
+          body: `Vos places sont gardées **${holdLabel(s)}** après la réservation. Sans paiement confirmé dans ce délai, la réservation expire et les places sont libérées. Une place n'est acquise qu'**après la confirmation du paiement**.`,
         },
       ],
     },
@@ -104,7 +102,12 @@ export function conditionGroups(s: Regles): ConditionGroup[] {
         {
           title: "Annulation définitive et remboursement",
           icon: "coins",
-          body: `**L'acompte de ${acompte} n'est pas remboursable en cas d'annulation volontaire.** Si vous avez payé mais que votre réservation a expiré et que le bus s'est rempli entre-temps, vous choisissez entre une place dans un autre bus et le **remboursement de votre acompte**.`,
+          body: `En cas d'annulation définitive de votre part, **une retenue de ${retenue} par personne** s'applique et le reste vous est rendu. Si vous avez payé trop tard et que le bus s'est rempli entre-temps, vous choisissez entre une place dans un autre bus et un **remboursement intégral sans retenue**.`,
+          example: {
+            caption: "Exemples en F CFA",
+            head: ["Tarif payé", "Retenue", "Rendu"],
+            rows: [8000, 8500].map((n) => [n, CANCELLATION_FEE, n - CANCELLATION_FEE]),
+          },
         },
         {
           title: "Dépassement de votre arrêt",
@@ -145,10 +148,13 @@ export function conditionGroups(s: Regles): ConditionGroup[] {
 export function essentials(s: Regles): { label: string; value: string }[] {
   return [
     { label: "Rassemblement", value: `${s.gathering_hours} h avant le départ` },
-    { label: "Acompte individuel", value: formatMoney(s.deposit_amount) },
-    { label: "Reste à payer", value: "Le jour du départ" },
+    { label: "Paiement", value: "Tarif complet, par Wave" },
+    { label: "Délai pour payer", value: holdLabel(s) },
     { label: "Empêchement à signaler", value: `Au moins ${s.notice_hours} h avant` },
-    { label: "Annulation volontaire", value: "Acompte non remboursé" },
+    {
+      label: "Annulation définitive",
+      value: `${formatMoney(CANCELLATION_FEE)} retenus par personne`,
+    },
     { label: "Arrêt dépassé par notre service", value: "Autre bus ou remboursement intégral" },
   ];
 }

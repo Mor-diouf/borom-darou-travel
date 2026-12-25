@@ -64,7 +64,7 @@ export function ReserveBanner({ text }: { text?: string }) {
   return (
     <div className="flex flex-col items-center gap-4 rounded-[20px] bg-navy-900 p-6 text-center text-white md:flex-row md:justify-between md:text-left">
       {text && <p className="text-lg font-bold">{text}</p>}
-      <ButtonLink to="/#voyages" size="lg" className="shrink-0">
+      <ButtonLink to="/#universites" size="lg" className="shrink-0">
         <Ticket aria-hidden /> Réserver ma place <ArrowRight aria-hidden />
       </ButtonLink>
     </div>

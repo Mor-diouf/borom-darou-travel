@@ -11,8 +11,9 @@ import { StatusPill } from "@/components/ui/status-pill";
 import { useSettings } from "@/hooks/useSettings";
 import type { MyBooking, MyPassenger } from "@/lib/domain/booking-types";
 import { bookingStatus, liveStatus, pendingPayment } from "@/lib/domain/booking-view";
+import { holdHours } from "@/lib/domain/deadlines";
 import { formatMoneyShort } from "@/lib/domain/money";
-import { terminusOf } from "@/lib/domain/public-types";
+import { routeLabel } from "@/lib/domain/public-types";
 import type { StatusCode } from "@/lib/domain/status";
 import { formatLongDateTime, formatTime } from "@/lib/domain/time";
 import { passengerRpc } from "@/lib/rpc";
@@ -55,7 +56,7 @@ function Demande({
   const paiement = pendingPayment(booking, now);
   const trip = passengers[0]!.trip;
   const motif = passengers.find((p) => p.refuse_reason ?? p.cancel_reason);
-  const message = `Bonjour, je vous écris au sujet de ma réservation du ${formatLongDateTime(trip.departure_at)}, ${trip.origin} → ${terminusOf(trip.origin)} (${trip.bus_label}), au nom de ${booking.booker_name}. `;
+  const message = `Bonjour, je vous écris au sujet de ma réservation du ${formatLongDateTime(trip.departure_at)}, ${routeLabel(trip.cities)} (${trip.bus_label}), au nom de ${booking.booker_name}. `;
 
   return (
     <article className="overflow-hidden rounded-[20px] bg-white shadow-card">
@@ -78,7 +79,12 @@ function Demande({
             >
               <span className="min-w-0">
                 <strong className="font-semibold wrap-anywhere">{p.full_name}</strong>
-                <span className="block text-sm text-muted-foreground">{p.stop}</span>
+                <span className="block text-sm text-muted-foreground">
+                  {p.stop}
+                  {trip.direction === "to_campus"
+                    ? p.boarding_point !== p.stop && ` · ${p.boarding_point}`
+                    : p.dropoff_point && ` · ${p.dropoff_point}`}
+                </span>
               </span>
               {/* Statut différent du reste du groupe : on le précise */}
               {liveStatus(p, now) === statut ? (
@@ -90,19 +96,19 @@ function Demande({
           ))}
         </ul>
 
-        {trip.deleted ? (
+        {booking.payment_in_review ? (
+          <Notice tone="info" title="Votre paiement est bien arrivé">
+            L&apos;organisateur doit encore régler un détail pour émettre vos billets. Ne payez pas
+            une deuxième fois.
+          </Notice>
+        ) : trip.deleted ? (
           <Notice tone="error" title="Ce voyage a été retiré">
             Ne payez pas. Contactez l&apos;organisateur.
           </Notice>
         ) : (
           paiement && (
             <>
-              <Deadline
-                until={paiement.until}
-                now={now}
-                hours={settings.booking_expiry_hours}
-                count={paiement.count}
-              />
+              <Deadline until={paiement.until} now={now} hours={holdHours(settings)} />
               <ButtonLink to={`/paiement/${booking.id}`} size="lg" block>
                 Payer {formatMoneyShort(paiement.amount)}
               </ButtonLink>
@@ -110,10 +116,16 @@ function Demande({
             </>
           )
         )}
-        <Explication statut={statut} motif={motif?.refuse_reason ?? motif?.cancel_reason ?? null} />
-        {(trip.deleted || statut === "expired" || statut === "refused") && (
-          <ContactButtons settings={settings} message={message} />
+        {!booking.payment_in_review && (
+          <Explication
+            statut={statut}
+            motif={motif?.refuse_reason ?? motif?.cancel_reason ?? null}
+          />
         )}
+        {(booking.payment_in_review ||
+          trip.deleted ||
+          statut === "expired" ||
+          statut === "refused") && <ContactButtons settings={settings} message={message} />}
       </div>
     </article>
   );
@@ -123,7 +135,7 @@ function Explication({ statut, motif }: { statut: StatusCode; motif: string | nu
   if (statut === "expired") {
     return (
       <Notice tone="warning">
-        Votre réservation a expiré faute de validation. Si vous avez payé, contactez
+        Votre réservation a expiré : ses places ont été libérées. Si vous avez payé, contactez
         l&apos;organisateur.
       </Notice>
     );

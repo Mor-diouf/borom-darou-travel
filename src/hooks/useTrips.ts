@@ -1,12 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
 
-import type { PublicTrip, PublicTripDetail } from "@/lib/domain/public-types";
+import type { PublicTrip, PublicTripDetail, PublicUniversity } from "@/lib/domain/public-types";
 import { rpc } from "@/lib/rpc";
 
 /** Les places changent vite : la liste est relue toutes les 30 secondes. */
 const RELECTURE_MS = 30_000;
 
-/** Départs ouverts à la réservation. */
+/** Les universités et leurs lignes, avec le nombre de départs ouverts. */
+export function useUniversities() {
+  return useQuery({
+    queryKey: ["universities"],
+    queryFn: () => rpc<PublicUniversity[]>("get_public_universities"),
+    refetchInterval: RELECTURE_MS,
+  });
+}
+
+/** Départs ouverts à la réservation, toutes universités, du plus proche au plus lointain. */
 export function useTrips() {
   return useQuery({
     queryKey: ["trips"],
