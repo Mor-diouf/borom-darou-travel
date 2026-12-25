@@ -2,13 +2,16 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { debordements, LARGEURS } from "./debordements";
-import { ALLER, fauxSupabase, LIEN } from "./faux-supabase";
+import { ALLER, fauxSupabase, LIEN, UNIVERSITES } from "./faux-supabase";
 
 const NOM = "Mouhamadou Moustapha Ndiaye-Sarr";
 const dans = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
 
+const { university, ...DEPART } = ALLER;
 const VOYAGE = {
-  ...ALLER,
+  ...DEPART,
+  university: university.short_name,
+  university_id: university.id,
   payment_url: LIEN,
   is_published: true,
   deleted_at: null,
@@ -18,8 +21,23 @@ const VOYAGE = {
   confirmed: 34,
   boarded: 0,
   expired: 0,
-  received: 51000,
-  to_collect: 238000,
+  received: 289000,
+  to_collect: 500,
+};
+/** Ligne Dakar – Mbour – Ziguinchor, avec un arrêt sans tarif. */
+const LIGNE = {
+  id: ALLER.route_id,
+  university_id: university.id,
+  position: 1,
+  cities: ["Dakar", "Mbour"],
+  boarding_time_to: "15:30:00",
+  boarding_time_from: "17:30:00",
+  stops: [
+    { name: "Dakar", fare: 8500, points: [{ name: "Bountou Pikine", fare: null }] },
+    { name: "Mbour", fare: 8500, points: [{ name: "Pamecas", fare: 8000 }] },
+    { name: "Poste Keur Ayib", fare: 0, points: [] },
+  ],
+  version: 1,
 };
 const PASSAGER = {
   id: "p1",
@@ -30,35 +48,52 @@ const PASSAGER = {
   status: "pending",
   expires_at: dans(3),
   price: 8500,
-  deposit_amount: 1500,
   paid_amount: 0,
-  remaining: 7000,
+  remaining: 8500,
   refunded: 0,
   stop_id: "s1",
   stop: "Poste Keur Ayib",
   stop_position: 1,
   boarding_point_id: "bp",
-  boarding_point: "ENTRE-PAVILLON ABC",
-  seat_no: null,
+  boarding_point: "Bountou Pikine / Station Total",
+  dropoff_point_id: null,
+  dropoff_point: null,
   created_at: dans(-1),
   bus_label: ALLER.bus_label,
   bus_number: 1,
-  origin: ALLER.origin,
+  direction: ALLER.direction,
+  university: university.short_name,
+  university_id: university.id,
   departure_at: ALLER.departure_at,
   booker_name: NOM,
   booker_phone: "771234567",
-  payment_method: "wave",
   payer_phone: "771234567",
   payment_reference: "T-REFERENCE-TRES-LONGUE-0123456789",
+  wave_transaction: null,
   reference_reused: true,
   search: "mouhamadou moustapha ndiaye-sarr 771234567",
+};
+/** Payé après le délai, alors que le bus s'était rempli. */
+const ALERTE = {
+  id: "w1",
+  booking_id: "b2",
+  amount: 17000,
+  problem: "BDT_BUS_FULL",
+  paid_at: dans(-1),
+  transaction_id: "TCN4Y4ZC3FM-0123456789",
+  booker_name: NOM,
+  booker_phone: "771234567",
+  trip_id: ALLER.id,
+  bus_label: ALLER.bus_label,
+  departure_at: ALLER.departure_at,
+  passenger_id: "p1",
 };
 const PROFIL = { user_id: "u1", display_name: "Test Responsable", role: "owner", is_active: true };
 
 /** Ajoute l'administration aux fausses réponses. */
 async function fauxAdmin(page: Page, role = "owner") {
   const faux = await fauxSupabase(page);
-  const etat = { attente: true };
+  const etat = { attente: true, alertes: [] as object[], versionLigne: 1 };
   await page.route("**/auth/v1/token*", (route) =>
     route.fulfill({
       json: {
@@ -80,14 +115,21 @@ async function fauxAdmin(page: Page, role = "owner") {
       admins: [{ ...PROFIL, role }],
       admin_trips: [VOYAGE],
       admin_passengers: etat.attente && statut !== "eq.expired" ? [PASSAGER] : [],
-      route_template_stops: [
-        { position: 1, name: "Kaolack", fare: 8000 },
-        { position: 2, name: "Dakar", fare: 8500 },
+      admin_wave_alerts: etat.alertes,
+      universities: UNIVERSITES.map((u, i) => ({
+        ...u,
+        position: i + 1,
+        campus_points: i === 0 ? ["ENTRE-PAVILLON ABC"] : [],
+      })),
+      routes: [
+        { ...LIGNE, version: etat.versionLigne },
+        { ...LIGNE, id: "r2", university_id: "kolda", cities: ["Touba"], stops: [] },
       ],
-      route_template_points: [{ id: 1, stop_name: null, name: "ENTRE-PAVILLON ABC", position: 1 }],
       trip_stops: [{ id: "s1", position: 1, name: "Poste Keur Ayib", fare: 8500 }],
-      boarding_points: [{ id: "bp", stop_id: null, name: "ENTRE-PAVILLON ABC", is_active: true }],
-      public_settings: [{ brand_name: "BOROM DAROU TRAVEL", deposit_amount: 1500, photo_zoom: 1 }],
+      boarding_points: [
+        { id: "bp", stop_id: "s1", name: "Poste Keur Ayib", fare: null, is_active: true },
+      ],
+      public_settings: [{ brand_name: "BROM DAROU TRAVEL", photo_zoom: 1, wave_auto: faux.auto }],
       admin_journal: [],
     };
     const lignes = tables[url.pathname.split("/").pop()!] ?? [];
@@ -102,9 +144,20 @@ async function fauxAdmin(page: Page, role = "owner") {
       etat.attente = false;
       return route.fulfill({ json: { validated: 1, already: false } });
     }
+    if (fonction === "admin_save_route") {
+      etat.versionLigne++;
+      return route.fulfill({ json: { id: LIGNE.id, trips: 2 } });
+    }
+    if (fonction === "admin_handle_wave_payment") etat.alertes = [];
+    if (fonction === "admin_update_settings") {
+      Object.assign(faux, {
+        auto: (route.request().postDataJSON() as { p_payload: { wave_auto: boolean } }).p_payload
+          .wave_auto,
+      });
+    }
     return route.fulfill({ json: { id: ALLER.id, version: 4 } });
   });
-  return faux;
+  return { faux, etat };
 }
 
 async function connecter(page: Page) {
@@ -116,7 +169,7 @@ async function connecter(page: Page) {
 }
 
 test("connexion, puis validation d'une réservation", async ({ page }) => {
-  const faux = await fauxAdmin(page);
+  const { faux } = await fauxAdmin(page);
   await connecter(page);
   await expect(page.getByText("Cette référence figure déjà")).toBeVisible();
   await page.getByRole("button", { name: "Valider", exact: true }).click();
@@ -128,34 +181,116 @@ test("connexion, puis validation d'une réservation", async ({ page }) => {
   });
 });
 
-test("créer une caravane : le lien est obligatoire pour publier", async ({ page }) => {
-  const faux = await fauxAdmin(page);
+test("créer une caravane : le lien Wave est obligatoire pour publier", async ({ page }) => {
+  const { faux } = await fauxAdmin(page);
   await connecter(page);
   await page.goto("/admin/voyages/nouveau");
-  // Proposés d'après la dernière caravane
+  // Proposés d'après la dernière caravane et la ligne
   await expect(page.getByLabel("Lien Wave")).toHaveValue(LIEN);
   await expect(page.getByLabel("Places")).toHaveValue("60");
+  await expect(page.getByLabel("Heure d'embarquement")).toHaveValue("15:30");
+  await expect(page.getByText("2 arrêts avec leur prix.")).toBeVisible();
+  await page.getByRole("button", { name: "Ziguinchor → Mbour → Dakar" }).click();
+  await expect(page.getByLabel("Heure d'embarquement")).toHaveValue("17:30");
   const jour = dans(240).slice(0, 10);
   await page.getByLabel("Date du départ").fill(jour);
+  await page.getByLabel("Heure du départ").fill("19:30");
   await page.getByLabel("Lien Wave").fill("");
   await page.getByRole("button", { name: "Créer et publier" }).click();
-  await expect(page.getByText("Ajoutez le lien de paiement pour publier")).toBeVisible();
+  await expect(page.getByText("Ajoutez le lien Wave pour publier")).toBeVisible();
   expect(faux.appels.some(([f]) => f === "admin_create_trip")).toBe(false);
   await page.getByLabel("Lien Wave").fill(LIEN);
-  await page.getByLabel("Tarif de l'arrêt 2").fill("9000");
   await page.getByRole("button", { name: "Créer et publier" }).click();
   await expect(page).toHaveURL(new RegExp(`/admin/voyages/${ALLER.id}$`));
   const [, envoi] = faux.appels.find(([f]) => f === "admin_create_trip")!;
-  expect(envoi.p_payload).toMatchObject({
+  expect(envoi.p_payload).toEqual({
+    bus_label: "Bus 1",
+    route_id: LIGNE.id,
+    direction: "from_campus",
     departure_at: `${jour}T19:30:00.000Z`,
+    boarding_time: "17:30",
+    registration_closes_at: `${jour}T18:30:00.000Z`,
+    capacity: 60,
     payment_url: LIEN,
     is_published: true,
-    stops: [
-      { name: "Kaolack", fare: 8000 },
-      { name: "Dakar", fare: 9000 },
-    ],
-    points: [{ stop: null, name: "ENTRE-PAVILLON ABC" }],
   });
+});
+
+test("arrêts et tarifs : prix, arrêts et points d'embarquement", async ({ page }) => {
+  const { faux } = await fauxAdmin(page);
+  await connecter(page);
+  await page.goto("/admin/voyages");
+  await page.getByRole("link", { name: "Arrêts et tarifs" }).click();
+  await expect(page.getByText("1 arrêt n'a pas encore de prix")).toBeVisible();
+  await page.getByRole("textbox", { name: "Tarif de l'arrêt 3" }).fill("8000");
+  // Un nouveau point à Dakar, avec son prix
+  await page.getByText("Points d'embarquement et tarifs (1)").first().click();
+  await page.getByRole("button", { name: "Ajouter un point d'embarquement" }).first().click();
+  await page.getByRole("textbox", { name: "Point 2 de Dakar", exact: true }).fill("Sédiment");
+  await page.getByRole("textbox", { name: "Tarif du point 2 de Dakar" }).fill("9000");
+  // Un arrêt sans nom est refusé, puis supprimé
+  await page.getByRole("button", { name: "Ajouter un arrêt" }).click();
+  await page.getByRole("button", { name: "Enregistrer le trajet" }).click();
+  await expect(page.getByText("Un arrêt n'a pas de nom.")).toBeVisible();
+  await page.getByRole("button", { name: "Supprimer", exact: true }).click();
+  await page.getByRole("button", { name: "Monter Poste Keur Ayib" }).click();
+
+  // Quitter sans enregistrer demande une confirmation.
+  await page
+    .getByRole("combobox", { name: "Université" })
+    .selectOption({ label: "Université de Kolda" });
+  await page.getByRole("button", { name: "Rester ici" }).click();
+  await page.getByRole("button", { name: "Enregistrer le trajet" }).click();
+  await expect(page.getByText("Trajet enregistré, 2 caravanes mises à jour")).toBeVisible();
+  const [, envoi] = faux.appels.find(([f]) => f === "admin_save_route")!;
+  expect(envoi).toEqual({
+    p_route_id: LIGNE.id,
+    p_version: 1,
+    p_payload: {
+      university_id: "ziguinchor",
+      cities: ["Dakar", "Mbour"],
+      stops: [
+        {
+          name: "Dakar",
+          fare: 8500,
+          points: [
+            { name: "Bountou Pikine", fare: null, was: "Bountou Pikine" },
+            { name: "Sédiment", fare: 9000 },
+          ],
+        },
+        { name: "Poste Keur Ayib", fare: 8000, points: [] },
+        { name: "Mbour", fare: 8500, points: [{ name: "Pamecas", fare: 8000, was: "Pamecas" }] },
+      ],
+    },
+  });
+  await expect(page.getByRole("button", { name: "Enregistrer le trajet" })).toBeDisabled();
+});
+
+test("relier le compte Wave : plus de lien à saisir ni de paiement à vérifier", async ({
+  page,
+}) => {
+  const { faux, etat } = await fauxAdmin(page);
+  await connecter(page);
+  await page.goto("/admin/reglages/paiement");
+  await expect(page.getByText("Validation manuelle", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Relier mon compte Wave" }).click();
+  await expect(page.getByText("Relié : paiement automatique")).toBeVisible();
+  expect(faux.appels.find(([f]) => f === "admin_update_settings")![1]).toEqual({
+    p_payload: { wave_auto: true },
+  });
+  await page.goto("/admin/voyages/nouveau");
+  await expect(page.getByLabel("Date du départ")).toBeVisible();
+  await expect(page.getByLabel("Lien Wave")).toHaveCount(0);
+
+  // Reste à traiter : l'argent reçu trop tard.
+  etat.attente = false;
+  etat.alertes = [ALERTE];
+  await page.goto("/admin");
+  await expect(page.getByText("Personne n'est en train de payer.")).toBeVisible();
+  await expect(page.getByText(/le bus s'est rempli/)).toBeVisible();
+  await page.getByRole("button", { name: "C'est réglé" }).click();
+  await expect(page.getByText(/le bus s'est rempli/)).toHaveCount(0);
+  expect(faux.appels.find(([f]) => f === "admin_handle_wave_payment")![1]).toEqual({ p_id: "w1" });
 });
 
 test("un agent ne voit ni création, ni corbeille, ni réglages", async ({ page }) => {
@@ -186,7 +321,8 @@ test("déconnexion après 15 minutes sans geste", async ({ page }) => {
 
 test("aucune page de l'administration ne déborde", async ({ page }, info) => {
   test.slow();
-  await fauxAdmin(page);
+  const { etat } = await fauxAdmin(page);
+  etat.alertes = [ALERTE];
   await connecter(page);
   for (const adresse of [
     "",
@@ -198,6 +334,9 @@ test("aucune page de l'administration ne déborde", async ({ page }, info) => {
     "/passagers",
     `/passagers?passager=p1`,
     "/reglages",
+    "/lignes",
+    "/lignes?universite=ziguinchor&ligne=nouvelle",
+    "/reglages/paiement",
     "/reglages/contacts",
     "/reglages/responsable",
     "/reglages/journal",
@@ -205,6 +344,8 @@ test("aucune page de l'administration ne déborde", async ({ page }, info) => {
     await page.goto(`/admin${adresse}`);
     await expect(page.getByRole("heading", { level: 1 })).toBeAttached();
     await page.waitForLoadState("networkidle");
+    // Tout est déplié : le texte caché est contrôlé aussi.
+    await page.evaluate(() => document.querySelectorAll("details").forEach((d) => (d.open = true)));
     for (const width of LARGEURS[info.project.name as keyof typeof LARGEURS]) {
       await page.setViewportSize({ width, height: 800 });
       expect(await debordements(page), `/admin${adresse} à ${width} px`).toEqual([]);

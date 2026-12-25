@@ -1,6 +1,5 @@
 /**
- * Départs de DÉMONSTRATION, pour essayer le site avant que l'administration
- * existe (phase 5) :
+ * Départs de DÉMONSTRATION, pour essayer le site sur le projet de test :
  *
  *   npm run demo:creer      → crée 2 départs publiés « DÉMO-… » (aller et retour)
  *   npm run demo:supprimer  → supprime les départs « DÉMO-… » et leurs réservations
@@ -14,7 +13,7 @@ import { parseEnv } from "node:util";
 import { createClient } from "@supabase/supabase-js";
 
 import { testEnvSchema, validerEnv } from "../src/lib/env-schema";
-import { creerVoyage, supprimerVoyages } from "./voyage-test";
+import { compteTemporaire, creerVoyage, supprimerVoyages } from "./voyage-test";
 
 const PREFIXE = "DÉMO-";
 const JOUR = 86_400_000;
@@ -27,6 +26,7 @@ if (r.env.VITE_SUPABASE_URL !== `https://${r.env.SUPABASE_TEST_PROJECT_REF}.supa
     "Arrêt par sécurité : l'adresse Supabase de .env.test n'est pas celle du projet de test.",
   );
 }
+Object.assign(process.env, r.env); // lu par compteTemporaire
 const service = createClient(r.env.VITE_SUPABASE_URL, r.env.SUPABASE_SERVICE_ROLE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
@@ -39,17 +39,30 @@ function depart(jours: number, heure: number, minute: number): Date {
 }
 
 async function creer() {
-  for (const v of [
-    {
-      bus: `${PREFIXE}Bus 1`,
-      origin: "Ziguinchor",
-      depart: depart(7, 19, 30),
-      capacite: 20,
-    } as const,
-    { bus: `${PREFIXE}Bus 2`, origin: "Dakar", depart: depart(9, 17, 30), capacite: 12 } as const,
-  ]) {
-    const id = await creerVoyage(service, v);
-    console.log(`✓ ${v.bus} depuis ${v.origin}, ${v.capacite} places → /voyages/${id}`);
+  const { id: compte, client } = await compteTemporaire(service, "owner");
+  try {
+    for (const v of [
+      {
+        bus: `${PREFIXE}Bus 1`,
+        universite: "ziguinchor",
+        sens: "to_campus",
+        depart: depart(7, 16, 0),
+        capacite: 20,
+      },
+      {
+        bus: `${PREFIXE}Bus 2`,
+        universite: "ziguinchor",
+        sens: "from_campus",
+        depart: depart(9, 19, 30),
+        capacite: 12,
+      },
+    ] as const) {
+      const id = await creerVoyage(client, v);
+      const sens = v.sens === "to_campus" ? "vers" : "depuis";
+      console.log(`✓ ${v.bus} ${sens} Ziguinchor, ${v.capacite} places → /voyages/${id}`);
+    }
+  } finally {
+    await service.auth.admin.deleteUser(compte);
   }
 }
 

@@ -8,6 +8,7 @@ import {
   fauxSupabase,
   fiche,
   LIEN,
+  PAGE_WAVE,
   RESERVATION,
   RETOUR,
 } from "./faux-supabase";
@@ -27,7 +28,7 @@ async function remplir(page: Page, n: number, nom: string, telephone = "77 123 4
 async function jusquauResume(page: Page) {
   await page.goto(`/reserver/${ALLER.id}`);
   const moi = await remplir(page, 1, "Awa Diop");
-  await moi.getByLabel("Arrêt de descente").selectOption({ label: "Kaolack · 8 000 F" });
+  await moi.getByLabel("Mon lieu d'embarquement").selectOption({ label: "Kaolack · 8 000 F" });
   await bouton(page, /^Continuer/).click();
   await expect(page.getByRole("heading", { name: "Vérifiez votre réservation" })).toBeVisible();
 }
@@ -35,22 +36,28 @@ async function jusquauResume(page: Page) {
 test("de l'accueil au billet, pour deux passagers", async ({ page }) => {
   const faux = await fauxSupabase(page);
   await page.goto("/");
+  await page.getByRole("link", { name: /Université de Ziguinchor/ }).click();
   await page.getByRole("article").first().getByRole("link", { name: "Réserver" }).click();
 
   const moi = await remplir(page, 1, "Awa Diop");
-  await moi.getByLabel("Arrêt de descente").selectOption({ label: "Kaolack · 8 000 F" });
-  // Un seul lieu de départ : il est indiqué, sans rien à choisir.
-  await expect(moi.getByText("ENTRE-PAVILLON ABC")).toBeVisible();
+  await moi.getByLabel("Mon lieu d'embarquement").selectOption({ label: "Mbour · 8 500 F" });
+  // Un seul point à cet arrêt : il est indiqué, sans rien à choisir.
+  await expect(moi.getByText("Pamecas")).toBeVisible();
   await page.getByRole("button", { name: "Ajouter un passager" }).click();
   const ami = await remplir(page, 2, "Moussa Fall");
   // L'arrêt du premier passager est repris.
-  await expect(ami.getByLabel("Arrêt de descente")).toHaveValue(/.+/);
-  await ami.getByLabel("Arrêt de descente").selectOption({ label: "Dakar · 8 500 F" });
+  await expect(ami.getByLabel("Mon lieu d'embarquement")).toHaveValue(/.+/);
+  await ami.getByLabel("Mon lieu d'embarquement").selectOption({ label: "Dakar · dès 8 500 F" });
+  // Ce point a son propre tarif.
+  await ami
+    .getByLabel("Point d'embarquement à Dakar")
+    .selectOption({ label: "Bountou Pikine / Station Total · 9 000 F" });
+  await expect(ami.getByText("Tarif du passager 2")).toBeVisible();
   await bouton(page, /^Continuer/).click();
 
-  // Résumé : 8 000 + 8 500 = 16 500 F, dont 3 000 F maintenant.
-  await expect(page.getByText("16 500 F")).toBeVisible();
-  await expect(page.getByText("13 500 F")).toBeVisible();
+  // Résumé : 8 500 + 9 000 = 17 500 F, payés en entier.
+  await expect(page.getByText("17 500 F").first()).toBeVisible();
+  await expect(page.getByRole("term")).toContainText("Paiement intégral par Wave");
   await page.getByLabel(/J'ai lu, compris et accepté/).check();
   await page.getByLabel(/Je confirme avoir communiqué/).check();
   const paiement = page.waitForEvent("popup");
@@ -66,16 +73,16 @@ test("de l'accueil au billet, pour deux passagers", async ({ page }) => {
     accept: true,
     collective_consent: true,
     passengers: [
-      { full_name: "Awa Diop", fare: 8000 },
-      { full_name: "Moussa Fall", fare: 8500 },
+      { full_name: "Awa Diop", fare: 8500 },
+      { full_name: "Moussa Fall", fare: 9000 },
     ],
   });
 
   // Page de paiement
   await expect(page).toHaveURL(new RegExp(`/paiement/${RESERVATION}$`));
   await expect(page.getByTestId("code")).toHaveText(CODE);
-  await expect(page.getByText("3 000 F", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Places gardées jusqu'à/)).toBeVisible();
+  await expect(page.getByText("17 500 F", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Réservation gardée jusqu'à/)).toBeVisible();
   await expect(page.getByRole("link", { name: "Payer avec Wave" })).toHaveAttribute("href", LIEN);
 
   // Le code survit à la fermeture de la page, jusqu'à « J'ai noté mon code ».
@@ -85,15 +92,50 @@ test("de l'accueil au billet, pour deux passagers", async ({ page }) => {
   await expect(page.getByTestId("code")).toHaveCount(0);
 
   await page.getByRole("link", { name: "Voir mes billets" }).click();
-  await expect(page.getByText("En attente de validation")).toBeVisible();
+  await expect(page.getByText("En attente")).toBeVisible();
 
   // L'organisateur valide : un billet par passager.
   faux.bookings = [fiche("confirmed", ["Awa Diop", "Moussa Fall"])];
   await page.reload();
   await expect(page.getByRole("article", { name: /^Billet de/ })).toHaveCount(2);
-  await expect(page.getByText("7 000 F").first()).toBeVisible();
+  await expect(page.getByText("Rien d'autre à payer le jour du départ.")).toHaveCount(2);
   await page.getByRole("button", { name: "Agrandir le QR code" }).first().click();
   await expect(page.getByRole("dialog").getByRole("img", { name: "QR code" })).toBeVisible();
+});
+
+test("compte Wave relié : on paie, et les billets s'affichent tout seuls", async ({ page }) => {
+  const faux = await fauxSupabase(page);
+  faux.auto = true;
+  await jusquauResume(page);
+  await expect(page.getByText("Vous avez 30 minutes pour payer.")).toBeVisible();
+  await page.getByRole("checkbox").check();
+  await bouton(page, /^Réserver et payer/).click();
+  await expect(page.getByTestId("code")).toHaveText(CODE);
+  await expect(page.getByText("8 000 F", { exact: true })).toBeVisible();
+  // Rien à déclarer à l'organisateur : Wave confirme.
+  await expect(page.getByText("Numéro Wave qui a payé")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Payer avec Wave" }).click();
+  await expect(page).toHaveURL(PAGE_WAVE);
+  const [, demande] = faux.appels.findLast(
+    ([f, p]) => f === "wave-checkout" && (p.action as unknown) === "payer",
+  )!;
+  expect(demande).toMatchObject({ booking_id: RESERVATION, session: "jeton-de-test" });
+
+  // Paiement abandonné : on peut réessayer.
+  await page.goto(`/paiement/${RESERVATION}?retour=echec`);
+  await expect(page.getByText("Le paiement n'a pas abouti")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Payer avec Wave" })).toBeVisible();
+
+  // Payé, mais Wave n'a pas encore confirmé : aucun bouton pour payer deux fois.
+  await page.goto(`/paiement/${RESERVATION}?retour=ok`);
+  await expect(page.getByText("Vérification de votre paiement…")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Payer avec Wave" })).toHaveCount(0);
+  faux.paye = true;
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Votre réservation est payée", {
+    timeout: 10_000,
+  });
+  await expect(page.getByRole("article", { name: "Billet de Awa Diop" })).toBeVisible();
 });
 
 test("les champs oubliés sont signalés, et le retour ne perd rien", async ({ page }) => {
@@ -104,13 +146,15 @@ test("les champs oubliés sont signalés, et le retour ne perd rien", async ({ p
   await expect(page.getByLabel("Prénom et nom")).toBeFocused();
 
   await remplir(page, 1, "Awa Diop");
-  await page.getByLabel("Lieu de montée").selectOption({ label: "Dakar · 8 500 F" });
+  await page.getByLabel("Ma destination").selectOption({ label: "Dakar · dès 8 500 F" });
+  // Au retour, tout le monde monte au même endroit.
+  await expect(page.getByText("ENTRE-PAVILLON ABC")).toBeVisible();
   await bouton(page, /^Continuer/).click();
-  // Dakar a trois points d'embarquement : il faut en choisir un.
-  await expect(page.getByText("Choisissez le point d'embarquement.")).toBeVisible();
-  await page.getByLabel("Point d'embarquement").selectOption("Sédiment");
+  // Dakar a trois points de descente : il faut en choisir un.
+  await expect(page.getByText("Choisissez le point de descente.")).toBeVisible();
+  await page.getByLabel("Point de descente à Dakar").selectOption({ label: "Sédiment · 8 500 F" });
   await bouton(page, /^Continuer/).click();
-  await expect(page.getByText("Embarquement : Sédiment")).toBeVisible();
+  await expect(page.getByText("Destination : Dakar, Sédiment")).toBeVisible();
 
   await page.goBack();
   await expect(page.getByLabel("Prénom et nom")).toHaveValue("Awa Diop");
@@ -210,7 +254,7 @@ test("une réservation expirée ou refusée est expliquée", async ({ page }) =>
     fiche("refused", ["Moussa Fall"], { id: "autre" }),
   ]);
   await page.goto("/mes-billets");
-  await expect(page.getByText("Votre réservation a expiré faute de validation.")).toBeVisible();
+  await expect(page.getByText("Votre réservation a expiré")).toBeVisible();
   await expect(page.getByRole("link", { name: "Appeler" }).first()).toBeVisible();
   await page.getByText("Réservations passées ou annulées (1)").click();
   await expect(page.getByText("Motif : Paiement non reçu.")).toBeVisible();

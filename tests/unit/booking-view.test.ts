@@ -12,7 +12,7 @@ const passager = (over: Partial<MyPassenger> = {}) =>
   ({
     status: "pending",
     expires_at: DANS_1H,
-    deposit_amount: 1500,
+    price: 8500,
     trip: { departure_at: "2030-03-12T19:30:00Z", payment_url: "https://exemple.test/payer" },
     ...over,
   }) as MyPassenger;
@@ -43,10 +43,10 @@ describe("bookingStatus", () => {
 });
 
 describe("pendingPayment", () => {
-  it("additionne l'acompte des seuls passagers en attente", () => {
+  it("additionne le tarif des seuls passagers en attente", () => {
     const b = reservation(passager(), passager(), passager({ status: "cancelled" }));
     expect(pendingPayment(b, MAINTENANT)).toEqual({
-      amount: 3000,
+      amount: 17000,
       count: 2,
       until: new Date(DANS_1H),
       url: "https://exemple.test/payer",

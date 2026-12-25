@@ -73,7 +73,7 @@ describe("reservationInputSchema", () => {
 
 it("toReservePayload transmet la saisie au format SQL", () => {
   const p = toReservePayload(reservationInputSchema.parse(saisie()), {
-    policyVersion: "BDT-13-v4",
+    policyVersion: "BDT-13-v5",
     termsText: "Conditions…",
   });
   expect(p).toEqual({
@@ -81,7 +81,7 @@ it("toReservePayload transmet la saisie au format SQL", () => {
     trip_id: id(1),
     booker_name: "Awa Diop",
     booker_phone: "771234567",
-    policy_version: "BDT-13-v4",
+    policy_version: "BDT-13-v5",
     terms_text: "Conditions…",
     accept: true,
     collective_consent: false,
@@ -92,6 +92,7 @@ it("toReservePayload transmet la saisie au format SQL", () => {
         phone: "771234567",
         stop_id: id(11),
         boarding_point_id: id(21),
+        dropoff_point_id: null,
         fare: 8000,
       },
     ],

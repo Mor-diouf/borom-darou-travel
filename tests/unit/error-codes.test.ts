@@ -1,5 +1,5 @@
 /**
- * Chaque code d'erreur « BDT_… » levé par une fonction SQL doit avoir un
+ * Chaque code d'erreur « BDT_… » d'une fonction SQL ou en ligne doit avoir un
  * message français dans src/lib/domain/errors.ts (sinon l'utilisateur verrait un
  * message générique).
  */
@@ -11,22 +11,28 @@ import { describe, expect, it } from "vitest";
 
 import { ERROR_MESSAGES } from "@/lib/domain/errors";
 
-const dir = fileURLToPath(new URL("../../supabase/migrations/", import.meta.url));
+const dossier = (nom: string) => fileURLToPath(new URL(`../../supabase/${nom}/`, import.meta.url));
 
-function sqlCodes(): Set<string> {
-  const codes = new Set<string>();
-  for (const f of readdirSync(dir).filter((x) => x.endsWith(".sql"))) {
-    const sql = readFileSync(join(dir, f), "utf8");
-    for (const m of sql.matchAll(/'(BDT_[A-Z_]+)'/g)) codes.add(m[1]!);
-  }
+function codesDe(dir: string, fin: string): string[] {
+  return readdirSync(dir)
+    .filter((x) => x.endsWith(fin))
+    .flatMap((f) => [...readFileSync(join(dir, f), "utf8").matchAll(/['"](BDT_[A-Z_]+)['"]/g)])
+    .map((m) => m[1]!);
+}
+
+function tousLesCodes(): Set<string> {
+  const codes = new Set([
+    ...codesDe(dossier("migrations"), ".sql"),
+    ...codesDe(dossier("functions/_shared"), ".ts"),
+  ]);
   // Code interne de begin_action (erreur de programmation, jamais montrée).
   codes.delete("BDT_INVALID_ACTOR");
   return codes;
 }
 
-describe("codes d'erreur SQL", () => {
+describe("codes d'erreur de la base et des fonctions en ligne", () => {
   it("ont tous un message français", () => {
-    const missing = [...sqlCodes()].filter((c) => !Object.hasOwn(ERROR_MESSAGES, c));
+    const missing = [...tousLesCodes()].filter((c) => !Object.hasOwn(ERROR_MESSAGES, c));
     expect(missing).toEqual([]);
   });
 });

@@ -129,7 +129,7 @@ it("le parcours complet : réserver, valider, retrouver son billet avec son code
   const t = await createTrip();
   const num = tel();
   const r = await reserver(t, groupe(2, num, "Parcours"));
-  expect(r).toMatchObject({ deposit_total: 3000 });
+  expect(r).toMatchObject({ total: 16000 });
   const { data: attente } = await agentA
     .from("admin_passengers")
     .select("full_name, status")
@@ -147,7 +147,7 @@ it("le parcours complet : réserver, valider, retrouver son billet avec son code
   });
   const [b] = (billets as { bookings: MyBooking[] }).bookings;
   expect(b!.passengers.map((p) => [p.status, p.remaining])).toEqual([
-    ["confirmed", 6500],
-    ["confirmed", 6500],
+    ["confirmed", 0],
+    ["confirmed", 0],
   ]);
 });

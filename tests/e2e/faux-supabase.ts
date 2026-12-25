@@ -16,35 +16,73 @@ function depart(jours: number, heure: string): string {
 
 export const CODE = "7K2M-9P4Q";
 export const LIEN = "https://paiement.test/caravane-1";
+export const PAGE_WAVE = "https://paiement.test/session-au-montant-exact";
 export const RESERVATION = id(90);
 
-const LIGNE = [
-  "Poste Keur Ayib",
-  "Nioro du Rip",
-  "Ndoffane",
-  "Kaolack",
-  "Fatick",
-  "Niongolor",
-  "Diouroup",
-  "Keur Martin",
-  "Tattaguine",
-  "Ndiosmone",
-  "Thiadiaye",
-  "Sandiara",
-  "Louly",
-  "Keur Balla",
-  "Mbour",
+const VILLES = [
   "Dakar",
+  "Mbour",
+  "Keur Balla",
+  "Louly",
+  "Sandiara",
+  "Thiadiaye",
+  "Ndiosmone",
+  "Tattaguine",
+  "Keur Martin",
+  "Diouroup",
+  "Niongolor",
+  "Fatick",
+  "Kaolack",
+  "Ndoffane",
+  "Nioro du Rip",
+  "Poste Keur Ayib",
+];
+const PAVILLON = "ENTRE-PAVILLON ABC";
+
+export const UASZ = { id: "ziguinchor", name: "Université de Ziguinchor", short_name: "UASZ" };
+export const KOLDA = { id: "kolda", name: "Université de Kolda", short_name: "UASZ/K" };
+const ligne = (n: number, ...cities: string[]) => ({ id: id(500 + n), cities });
+const lignes = (n: number) => [
+  ligne(n + 1, "Dakar", "Mbour"),
+  ligne(n + 2, "Saint-Louis", "Louga"),
+  ligne(n + 3, "Louga"),
+  ligne(n + 4, "Touba"),
+  ligne(n + 5, "Thiès", "Bambey"),
+];
+export const UNIVERSITES = [
+  { ...UASZ, city: "Ziguinchor", is_open: true, open_trips: 2, routes: lignes(0) },
+  { ...KOLDA, city: "Kolda", is_open: true, open_trips: 1, routes: lignes(10) },
+  {
+    id: "bambey",
+    name: "Université de Bambey",
+    short_name: "UABD",
+    city: "Bambey",
+    is_open: false,
+    open_trips: 0,
+    routes: [],
+  },
+  {
+    id: "thies",
+    name: "Université de Thiès",
+    short_name: "UIDT",
+    city: "Thiès",
+    is_open: false,
+    open_trips: 0,
+    routes: [],
+  },
 ];
 
 export const ALLER = {
   id: id(1),
   bus_label: "Bus 1",
   bus_number: 1,
-  origin: "Ziguinchor",
-  departure_at: depart(9, "19:30"),
-  boarding_time: "17:30",
-  registration_closes_at: depart(9, "15:30"),
+  university: UASZ,
+  route_id: id(501),
+  direction: "to_campus",
+  cities: ["Dakar", "Mbour", "Ziguinchor"],
+  departure_at: depart(9, "16:00"),
+  boarding_time: "14:00",
+  registration_closes_at: depart(9, "15:00"),
   capacity: 60,
   free_seats: 24,
   min_fare: 8000,
@@ -53,39 +91,82 @@ export const RETOUR = {
   ...ALLER,
   id: id(2),
   bus_label: "Bus 2 · Grand confort",
-  origin: "Dakar",
-  departure_at: depart(20, "17:30"),
-  boarding_time: "15:30",
+  direction: "from_campus",
+  cities: ["Ziguinchor", "Mbour", "Dakar"],
+  departure_at: depart(20, "19:30"),
+  boarding_time: "17:30",
   free_seats: 3,
 };
-export const PLEIN = { ...ALLER, id: id(3), bus_label: "Bus 3", free_seats: 0 };
+/** Autre ligne, même université. */
+export const PLEIN = {
+  ...ALLER,
+  id: id(3),
+  bus_label: "Bus 3",
+  route_id: id(502),
+  cities: ["Saint-Louis", "Louga", "Ziguinchor"],
+  free_seats: 0,
+};
+/** Même jour et même heure que ALLER, vers une autre université. */
+export const VERS_KOLDA = {
+  ...ALLER,
+  id: id(4),
+  university: KOLDA,
+  route_id: id(511),
+  cities: ["Dakar", "Mbour", "Kolda"],
+};
 
-const DETAILS = {
+/** Points de Dakar et de Mbour ; le premier a son propre tarif. */
+const POINTS = [
+  { ville: 0, name: "Bountou Pikine / Station Total", fare: 9000 },
+  { ville: 0, name: "Sédiment", fare: null },
+  { ville: 0, name: "Poste Thiaroye", fare: null },
+  { ville: 1, name: "Pamecas", fare: null },
+];
+const tarif = (i: number) => (i < 9 ? 8500 : 8000);
+
+const DETAILS: Record<string, object> = {
   [ALLER.id]: {
     ...ALLER,
     is_open: true,
-    stops: LIGNE.map((name, i) => ({
-      id: id(100 + i),
-      position: i + 1,
-      name,
-      fare: i < 7 ? 8000 : 8500,
-    })),
-    boarding_points: [{ id: id(21), stop_id: null, name: "ENTRE-PAVILLON ABC", position: 1 }],
+    stops: VILLES.map((name, i) => ({ id: id(200 + i), position: i + 1, name, fare: tarif(i) })),
+    boarding_points: [
+      ...POINTS.map((p, i) => ({
+        id: id(30 + i),
+        stop_id: id(200 + p.ville),
+        name: p.name,
+        fare: p.fare,
+        position: i + 1,
+      })),
+      // Sans lieu précis, l'arrêt porte son propre nom.
+      ...VILLES.slice(2).map((name, i) => ({
+        id: id(40 + i),
+        stop_id: id(202 + i),
+        name,
+        fare: null,
+        position: 1,
+      })),
+    ],
   },
   [RETOUR.id]: {
     ...RETOUR,
     is_open: true,
-    stops: [...LIGNE].reverse().map((name, i) => ({
-      id: id(200 + i),
-      position: i + 1,
-      name,
-      fare: i < 9 ? 8500 : 8000,
-    })),
-    boarding_points: ["Bountou Pikine / Station Total", "Sédiment", "Diamniadio"]
-      .map((name, i) => ({ id: id(30 + i), stop_id: id(200), name, position: i + 1 }))
-      .concat({ id: id(40), stop_id: id(201), name: "Pamecas", position: 1 }),
+    stops: [...VILLES]
+      .reverse()
+      .map((name, i) => ({ id: id(100 + i), position: i + 1, name, fare: tarif(15 - i) })),
+    boarding_points: [
+      { id: id(21), stop_id: null, name: PAVILLON, fare: null, position: 1 },
+      ...POINTS.map((p, i) => ({
+        id: id(60 + i),
+        stop_id: id(115 - p.ville),
+        name: p.name,
+        fare: p.fare,
+        position: i + 1,
+      })),
+    ],
   },
 };
+
+DETAILS[PLEIN.id] = { ...DETAILS[ALLER.id], ...PLEIN };
 
 export type Statut = "pending" | "confirmed" | "boarded" | "expired" | "refused" | "cancelled";
 
@@ -97,9 +178,9 @@ export function fiche(statut: Statut, noms: string[], over: Record<string, unkno
     booker_name: noms[0],
     booker_phone: "771234567",
     created_at: dans(-HEURE),
-    payment_method: null,
     payer_phone: "771234567",
     payment_reference: null,
+    payment_in_review: false,
     passengers: noms.map((full_name, i) => ({
       id: id(300 + i),
       full_name,
@@ -107,16 +188,15 @@ export function fiche(statut: Statut, noms: string[], over: Record<string, unkno
       status: statut,
       expires_at: dans(statut === "expired" ? -HEURE : 3 * HEURE),
       price: 8500,
-      deposit_amount: 1500,
-      paid_amount: valide ? 1500 : 0,
-      remaining: 7000,
-      seat_no: null,
+      paid_amount: valide ? 8500 : 0,
+      remaining: valide ? 0 : 8500,
       refuse_reason: statut === "refused" ? "Paiement non reçu." : null,
       cancel_reason: null,
       boarded_at: null,
       stop: "Dakar",
-      boarding_point: "ENTRE-PAVILLON ABC",
-      trip: { ...ALLER, deleted: false, payment_url: statut === "pending" ? LIEN : null },
+      boarding_point: PAVILLON,
+      dropoff_point: "Bountou Pikine / Station Total",
+      trip: { ...RETOUR, deleted: false, payment_url: statut === "pending" ? LIEN : null },
     })),
     ...over,
   };
@@ -129,6 +209,10 @@ export interface Faux {
   refus: { code: string; details?: object } | null;
   /** Vrai : le jeton de « Mes billets » n'est plus valable. */
   sessionFinie: boolean;
+  /** Vrai : le compte Wave est relié, les paiements se confirment tout seuls. */
+  auto: boolean;
+  /** Mode automatique : Wave a reçu l'argent. */
+  paye: boolean;
   /** Appels reçus : [nom de la fonction, paramètres]. */
   appels: [string, Record<string, never>][];
 }
@@ -136,10 +220,12 @@ export interface Faux {
 /** Branche les fausses réponses. L'objet renvoyé se modifie pendant le test. */
 export async function fauxSupabase(page: Page): Promise<Faux> {
   const faux: Faux = {
-    trips: [ALLER, RETOUR, PLEIN],
+    trips: [ALLER, VERS_KOLDA, PLEIN, RETOUR],
     bookings: [],
     refus: null,
     sessionFinie: false,
+    auto: false,
+    paye: false,
     appels: [],
   };
   await page.route("**/rest/v1/rpc/*", async (route) => {
@@ -149,28 +235,36 @@ export async function fauxSupabase(page: Page): Promise<Faux> {
     const reponses: Record<string, () => unknown> = {
       get_public_settings: () => ({
         contact_phone: "770000001",
-        orange_money_number: "770000002",
-        mixx_number: "760000003",
+        wave_auto: faux.auto,
         manager_first_name: "Prénom",
         manager_last_name: "Nom",
         manager_role: "Responsable",
       }),
+      get_public_universities: () => UNIVERSITES,
       get_public_trips: () => faux.trips,
       get_public_trip: () => DETAILS[p.p_trip_ref!] ?? null,
       passenger_reserve: () => {
         if (faux.refus) return { ok: false, details: null, ...faux.refus };
-        const noms = (
-          p.p_payload as unknown as { passengers: { full_name: string }[] }
-        ).passengers.map((x) => x.full_name);
-        faux.bookings = [fiche("pending", noms)];
+        const { passengers } = p.p_payload as unknown as {
+          passengers: { full_name: string; fare: number }[];
+        };
+        const attente = fiche(
+          "pending",
+          passengers.map((x) => x.full_name),
+        );
+        attente.passengers.forEach((x, i) => {
+          x.price = passengers[i]!.fare;
+          if (faux.auto) x.trip.payment_url = null;
+        });
+        faux.bookings = [attente];
         return {
           ok: true,
           booking_id: RESERVATION,
           code: CODE,
           session: "jeton-de-test",
           expires_at: dans(4 * HEURE),
-          deposit_total: noms.length * 1500,
-          payment_url: LIEN,
+          total: passengers.reduce((n, x) => n + x.fare, 0),
+          payment_url: faux.auto ? null : LIEN,
         };
       },
       passenger_login: () =>
@@ -190,7 +284,19 @@ export async function fauxSupabase(page: Page): Promise<Faux> {
     };
     await route.fulfill({ json: reponses[fonction]?.() ?? null });
   });
-  // La page de paiement s'ouvre à côté : on la remplace par une page vide.
+  // La fonction en ligne qui parle à Wave
+  await page.route("**/functions/v1/wave-checkout", async (route) => {
+    const p = (route.request().postDataJSON() ?? {}) as Record<string, never>;
+    faux.appels.push(["wave-checkout", p]);
+    if (faux.paye) faux.bookings = [fiche("confirmed", ["Awa Diop"])];
+    const reponses: Record<string, object> = {
+      payer: { ok: true, url: PAGE_WAVE },
+      verifier: { ok: true, paid: faux.paye },
+      tester: { ok: true, cle: "ok", webhook: true, site: true },
+    };
+    await route.fulfill({ json: reponses[p.action!] });
+  });
+  // La page de paiement est remplacée par une page vide.
   await page
     .context()
     .route("https://paiement.test/**", (route) =>

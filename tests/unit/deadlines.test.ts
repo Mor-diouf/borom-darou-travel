@@ -1,7 +1,13 @@
 // Heures limites (ARCHITECTURE V1.5).
 import { describe, expect, it } from "vitest";
 
-import { bookingExpiresAt, gatheringAt, timeLeft } from "@/lib/domain/deadlines";
+import {
+  bookingExpiresAt,
+  gatheringAt,
+  holdHours,
+  holdLabel,
+  timeLeft,
+} from "@/lib/domain/deadlines";
 
 const depart = new Date("2027-01-10T18:00:00Z");
 
@@ -15,6 +21,14 @@ describe("heure limite de validation", () => {
     const cree = new Date("2027-01-10T16:00:00Z");
     expect(bookingExpiresAt(cree, depart, 4)).toEqual(depart);
   });
+});
+
+it("durée de garde : 30 minutes avec Wave, sinon le délai réglé", () => {
+  const manuel = { wave_auto: false, booking_expiry_hours: 4 };
+  expect([holdHours(manuel), holdLabel(manuel)]).toEqual([4, "4 heures"]);
+  expect(holdLabel({ ...manuel, booking_expiry_hours: 1 })).toBe("1 heure");
+  const auto = { ...manuel, wave_auto: true };
+  expect([holdHours(auto), holdLabel(auto)]).toEqual([0.5, "30 minutes"]);
 });
 
 describe("temps restant", () => {

@@ -2,12 +2,14 @@
  * Le projet de test en ligne : les migrations y sont appliquées et la sécurité
  * est la même que dans les tests locaux, à travers la vraie API.
  */
+import { randomUUID } from "node:crypto";
+
 import { afterAll, describe, expect, it } from "vitest";
 
-import type { PublicTrip, PublicTripDetail } from "@/lib/domain/public-types";
+import type { PublicTrip, PublicTripDetail, PublicUniversity } from "@/lib/domain/public-types";
 
 import { LIEN_FICTIF } from "../../scripts/voyage-test";
-import { anon, cleanup, createTrip, service, signedIn } from "./helpers";
+import { anon, cleanup, createTrip, signedIn } from "./helpers";
 
 afterAll(cleanup);
 
@@ -20,11 +22,11 @@ const TABLES = [
   "passengers",
   "public_settings",
   "refunds",
-  "route_template_points",
-  "route_template_stops",
-  "route_templates",
+  "routes",
   "trip_stops",
   "trips",
+  "universities",
+  "wave_payments",
 ];
 
 describe("visiteur", () => {
@@ -49,18 +51,25 @@ describe("visiteur", () => {
     }
   });
 
-  it("lit les réglages, les départs et la fiche d'un départ, sans le lien de paiement", async () => {
-    const id = await createTrip({ origin: "Dakar", capacite: 12 });
-    const [reglages, liste, fiche] = await Promise.all([
+  it("lit les réglages, les universités et les départs, sans le lien de paiement", async () => {
+    const id = await createTrip({ sens: "to_campus", capacite: 12 });
+    const [reglages, universites, liste, fiche] = await Promise.all([
       anon.rpc("get_public_settings"),
+      anon.rpc("get_public_universities"),
       anon.rpc("get_public_trips"),
       anon.rpc("get_public_trip", { p_trip_ref: id }),
     ]);
-    expect(reglages.data).toMatchObject({ deposit_amount: 1500, booking_expiry_hours: 4 });
+    expect(reglages.data).toMatchObject({ wave_auto: expect.any(Boolean) });
+    expect((universites.data as PublicUniversity[]).map((u) => u.id)).toEqual([
+      "ziguinchor",
+      "kolda",
+      "bambey",
+      "thies",
+    ]);
     expect((liste.data as PublicTrip[]).find((t) => t.id === id)?.free_seats).toBe(12);
     const f = fiche.data as PublicTripDetail;
     expect(f.stops).toHaveLength(16);
-    expect(f.boarding_points).toHaveLength(18);
+    expect(f.boarding_points).toHaveLength(19);
     expect(JSON.stringify([liste.data, f])).not.toContain(LIEN_FICTIF);
   });
 });
@@ -77,8 +86,11 @@ describe("comptes connectés", () => {
   });
 });
 
-it("données de départ : 32 arrêts de modèle", async () => {
-  const { data, error } = await service.from("route_template_stops").select("origin");
-  expect(error).toBeNull();
-  expect(data).toHaveLength(32);
+it("deux bus de même nom partent à la même heure sur deux lignes", async () => {
+  const depart = new Date(Date.now() + 12 * 86_400_000);
+  const bus = `TEST-${randomUUID().slice(0, 8)}`;
+  await createTrip({ bus, depart });
+  // Même ligne et même sens : refusé. L'autre sens est un autre départ.
+  await expect(createTrip({ bus, depart })).rejects.toThrow("BDT_");
+  await createTrip({ bus, depart, sens: "to_campus" });
 });
