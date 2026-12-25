@@ -2,7 +2,7 @@
 
 > **Ordre de lecture : la [V2](#v2--caravanes-par-université) l'emporte, puis la [v1 définitive](#v1-définitive)** pour tout ce que la V2 ne change pas : React + Vite + Supabase + Capacitor.
 > Les sections 1 à 19 qui suivent décrivent l'ancien plan (Next.js, sièges, solde). Elles sont gardées pour mémoire ; [V1.15](#v115-ce-qui-reste-valable-de-lancien-plan) indique lesquelles restent valables. En cas de contradiction, la partie la plus récente l'emporte.
-> Documents liés : [WAVE.md](WAVE.md) (paiement), [AUDIT.md](AUDIT.md) (ancienne version) et [DESIGN.md](DESIGN.md) (identité visuelle).
+> Documents liés : [WAVE.md](WAVE.md) (paiement), [NOTIFICATIONS.md](NOTIFICATIONS.md) (notifications, WhatsApp), [AUDIT.md](AUDIT.md) (ancienne version) et [DESIGN.md](DESIGN.md) (identité visuelle).
 
 ---
 
@@ -165,12 +165,12 @@ Principes conservés de l'ancien plan :
           ┌────────────────────────────┼─────────────────────────────┐
           ▼                            ▼                             ▼
    RPC SQL (PostgREST)        Auth · Storage · Realtime        Edge Functions
-   get_public_* passenger_*   admins   photo   signal          send-push
-   admin_*                                     « changé »      send-whatsapp
-          │                                                    recover-code
+   get_public_* passenger_*   admins   photo   signal          notifications
+   admin_*                                     « changé »      wave-checkout
+          │                                                    wave-webhook
           ▼                                                          │
    PostgreSQL : tables + RLS + journal                               ▼
-   file d'envoi ── pg_net / pg_cron ──► Edge Functions ──► Firebase · WhatsApp
+   file d'envoi ── pg_net / pg_cron ──► notifications ──► Web Push · WhatsApp
 ```
 
 | Besoin | Choix |
@@ -179,10 +179,10 @@ Principes conservés de l'ancien plan :
 | Style | Tailwind CSS 4 (`@tailwindcss/vite`), shadcn/ui, lucide-react, Inter embarquée (`@fontsource-variable/inter`, disponible hors connexion) |
 | Validation | Zod pour les formulaires ; la base revérifie tout |
 | Données | `@supabase/supabase-js`, un seul client dans `src/lib/supabase.ts` |
-| QR | `uqr` (affichage : très léger, sans dépendance), `@zxing/browser` (lecture par la caméra, même code sur le site et dans l'application) |
+| QR | `uqr` (affichage : très léger, sans dépendance), `qr` (lecture par la caméra : 17 Ko, même code sur le site et dans l'application) |
 | Excel | `write-excel-file` (75 Ko, contre près de 1 Mo pour `exceljs`), chargé seulement au clic |
-| PWA | `vite-plugin-pwa`, désactivé dans l'application Android ; ajouté en phase 6 avec les notifications web |
-| Mobile | Capacitor 8 et ses modules `app`, `splash-screen`, puis `push-notifications` (phase 6). Chaque module est ajouté quand il sert. |
+| Hors connexion | `public/sw.js`, écrit à la main (notifications et copie du site) ; absent de l'application Android |
+| Mobile | Capacitor 8 et ses modules `app`, `splash-screen`, puis `push-notifications` (phase 7). Chaque module est ajouté quand il sert. |
 | Tests | Vitest, puis Playwright en fin de projet |
 
 **Conséquence à connaître** : sans rendu côté serveur, l'aperçu d'un lien partagé sur WhatsApp est le même pour tous les voyages (logo, nom, slogan). Le trajet et la date sont donc écrits dans le **texte** du message de partage.
@@ -193,7 +193,7 @@ Principes conservés de l'ancien plan :
 src/
   main.tsx · App.tsx (routes) · index.css (thème)
   pages/public/    Accueil, Voyage, Reserver, Paiement, MesBillets, Information, Engagements, Avantages, Conditions, Guide
-  pages/admin/     Connexion, AValider, Voyages, Voyage, Passagers, Scan, Reglages (avec l'onglet Journal)
+  pages/admin/     Connexion, AValider, Voyages, Voyage, Passagers, Scanner, Reglages, Notifications, Journal
   components/      brand, trips, booking, tickets, info, admin, ui
   hooks/           useTrips, useSettings, useOnline, useBookings (session et fiches), useNow, useAdmin…
   content/         conditions, guide, engagements, avantages
@@ -203,10 +203,12 @@ src/
     rpc.ts         appel d'une RPC + traduction des codes BDT_… en français
     storage.ts     données gardées sur l'appareil (localStorage, sur le site comme dans l'application)
     browser.ts     copier, identifiant unique, ouvrir le lien de paiement
-    native.ts      liens externes, bouton retour, barre d'état, push
+    push.ts        notifications du navigateur · service-worker.ts : installe public/sw.js
+    ticket-image.ts  billet dessiné en image
+    native.ts      liens externes, bouton retour, barre d'état
     env.ts         les 3 variables VITE_… (contrôlées par env-schema.ts au démarrage et à la construction)
 supabase/
-  migrations/ · functions/ (send-push, send-whatsapp, recover-code) · scripts/ (create-admin.sql) · seed.sql
+  migrations/ · functions/ (wave-checkout, wave-webhook, notifications) · scripts/ (create-admin.sql) · seed.sql
 android/           généré par Capacitor, versionné
 tests/             unit · sql · db · e2e
 docs/ · legacy/ · scripts/
@@ -295,10 +297,12 @@ Les 15 anciennes migrations décrivaient surtout ce que l'on supprimait. Elles o
 --- phase 5 ---
 0014_admin_listes       créer une caravane avec ses arrêts, vues admin_trips et admin_journal
 0015_journal_noms       nom du passager d'un remboursement dans le journal
+--- V2 ---
+0016 à 0020             universités, lignes, acompte ou tout, Wave (V2.2)
 --- phase 6 ---
-0016_realtime_cron      signal booking:<id>, pg_cron, pg_net, code par WhatsApp
+0021_notifications      signal booking:<id>, pg_cron, pg_net, clés d'envoi, code par WhatsApp
 --- phase 7 ---
-0017_import             reprise des anciennes données
+0022_import             reprise des anciennes données
 ```
 
 Le vrai nom d'un fichier commence par une date (`20261224100003_voyages.sql`) : Supabase les applique dans cet ordre.
@@ -372,7 +376,7 @@ Toutes répondent `{ ok: true, … }` ou `{ ok: false, code, details }`. Côté 
 | `passenger_update_payment_info(token, booking_id, method, payer_phone, reference)` | indices facultatifs pour l'organisateur ; possible tant que la réservation est en attente ou expirée |
 | `passenger_cancel(token, booking_id)` | « Annuler ma demande » : toute la réservation, tant qu'elle n'est pas validée. Libère les places. |
 | `passenger_register_device(token, device_token, platform)` | téléphone à notifier |
-| `passenger_logout(token)` | ferme la session |
+| `passenger_logout(token, device_token?)` | ferme la session ; ce téléphone n'est plus prévenu |
 
 ### Administration (`authenticated` + `private.require_role`)
 | Fonction | Rôle min. | Effet |
@@ -420,8 +424,11 @@ Par défaut, « Valider » porte sur toute la réservation. `passenger_ids` perm
 | `system_claim_messages(channel, limit)` | prend des messages pour les envoyer, avec leurs destinataires |
 | `system_finish_message(id, ok, …)` | note le résultat : envoyé, à réessayer (3 essais), échoué |
 | `system_purge()` | ménage de la nuit |
+| `system_setup_push(url, keys?)` | garde l'adresse de la fonction et ses clés dans Vault ; les premières clés l'emportent |
+| `system_code_recipient(session, booking_id, code)` | numéro à qui envoyer ce code, une seule fois |
+| `system_recover_code(phone, ip)`, `system_apply_code(booking_ids, code)` | code perdu : prépare un nouveau code, puis l'applique une fois envoyé |
 
-Les fonctions du code par WhatsApp (envoi, « code oublié ») sont écrites en phase 6 avec les Edge Functions qui les appellent, et l'import en phase 7.
+L'import est écrit en phase 7.
 
 ### Deux règles pour toute fonction qui écrit
 1. **Toujours verrouiller dans le même ordre** : la réservation, puis les bus du départ dans l'ordre de leurs identifiants (`private.lock_booking`). Deux actions simultanées passent l'une après l'autre, sans jamais se bloquer mutuellement.
@@ -469,7 +476,7 @@ end;
 **Autres protections**
 - Honeypot vérifié dans la RPC. Tarif, points, quota, doublons et places relus en base.
 - En-têtes dans `vercel.json` : CSP limitée à Supabase, caméra autorisée pour notre site seulement, `frame-ancestors 'none'`.
-- Edge Functions appelées par la base : secret partagé (Vault + secrets Supabase), comparé dans la fonction.
+- Fonction appelée par la base (`notifications`, action « envoyer ») : ouverte, car elle ne reçoit rien et ne fait partir que des messages déjà en file, une seule fois chacun.
 - `service_role` : uniquement dans les Edge Functions, et sur l'ordinateur pour le projet de **test**.
 - Les fichiers `.env.local` et `.env.test` changent de noms de variables (`NEXT_PUBLIC_…` → `VITE_…`).
 
@@ -527,7 +534,7 @@ Deux précautions sur cet écran :
 - Chaque carte montre le nom, le numéro qui a payé, le montant attendu, le moyen et la référence éventuelle. Bouton principal « **Valider** » ; « Refuser » et « Valider une partie » sont dans le menu « … ».
 - Si une référence figure déjà sur une autre réservation, la carte affiche un simple avertissement. Rien n'est bloqué.
 - **Expirée, payée, et bus plein** : l'organisateur transfère le passager dans un autre bus puis valide, ou rend l'acompte et refuse avec ce motif.
-- **Scan** : caméra → fiche (nom, bus, « Reste à payer : X F » pour information) → « Embarqué ». Un départ à une autre date affiche un avertissement.
+- **Scan** : caméra → réponse (valide, déjà à bord, autre bus, non validé, annulé, inconnu) et « Reste à encaisser » → « Faire monter ».
 - **Export Excel** : colonne « Reste à encaisser », total par bus, version chauffeur sans montants, liste imprimable.
 
 ### Écrans de l'organisateur (phase 5)
@@ -539,7 +546,8 @@ Deux précautions sur cet écran :
 | `/admin/voyages/nouveau` | créer ; `?copie=<id>` reprend la date, le lien, les arrêts et les tarifs d'un autre bus (« Ajouter un bus ») |
 | `/admin/voyages/:id` | places, montants, passagers ; `/modifier`, `/liste` (impression et Excel) |
 | `/admin/passagers` | recherche dans tous les voyages ; `?passager=<id>` ouvre la fiche |
-| `/admin/reglages` | `/contacts`, `/paiement`, `/responsable`, `/textes`, `/journal` |
+| `/admin/scanner` | contrôle des billets ; `?voyage=<id>` choisit le bus |
+| `/admin/reglages` | `/notifications` (toute l'équipe), `/contacts`, `/paiement`, `/responsable`, `/textes`, `/journal` |
 
 - Ajouter un réglage au site : une ligne dans `src/lib/domain/settings-form.ts`.
 - Le maximum de places par réservataire (5) n'est pas modifiable dans les réglages : ce nombre figure aussi dans des messages.
@@ -550,46 +558,53 @@ Phrase commune à toutes les pages : « L'acompte de 1 500 F par passager confir
 
 ## V1.9 Notifications et tâches planifiées
 
+Réalisé en phase 6. Mise en service : [NOTIFICATIONS.md](NOTIFICATIONS.md).
+
 ```
-passenger_reserve ─────► file ──pg_net──► send-push ──► Firebase ──► téléphone de l'admin
-admin_validate, admin_refuse, expiration
-   ├─► signal Realtime « booking:<id> » ──► « Mes billets » se relit (site et application ouverte)
-   └─► file ──pg_net──┬─► send-push     ──► Firebase ──► téléphone de l'étudiant
-                      └─► send-whatsapp ──► Meta (validation seulement, si configuré)
+passenger_reserve, admin_validate, admin_refuse, expiration
+   ├─► signal Realtime « booking:<id> » ──► « Mes billets » se relit
+   └─► file ──pg_net──► fonction « notifications » ──┬─► Web Push ──► appareils de l'équipe, téléphone de l'étudiant
+                                                     └─► Meta ──► WhatsApp (code, validation), si configuré
 ```
 
 | Événement | Destinataire | Message | Au toucher |
 |---|---|---|---|
-| Nouvelle réservation | admins actifs | « Nouvelle réservation · 2 passagers · 3 000 F · Bus 1 · 2 janvier » | « À valider » |
-| Validation | étudiant | « Votre réservation est validée ! Votre billet est prêt. » | billet |
+| Nouvelle réservation | admins actifs | « 2 passagers · 3 000 F · Bus 1 · 2 janvier » | « À valider » |
+| Validation | étudiant | « Votre réservation est validée ! Votre billet est prêt. » | « Mes billets » |
 | Expiration | étudiant | « Votre réservation a expiré faute de validation. Si vous avez payé, contactez l'organisateur. » | « Mes billets » |
-| Refus | étudiant | « Votre réservation a été refusée. » (motif dans l'application) | « Mes billets » |
+| Refus | étudiant | « Votre réservation a été refusée. » (motif sur le site) | « Mes billets » |
 
 Aucun message ne contient de nom, de téléphone ni de code : une notification s'affiche sur un écran verrouillé.
 
-- **Push admin** : l'admin l'active depuis l'application, dans les réglages. La déconnexion automatique après 15 min ne la coupe pas, sinon l'organisateur ne serait jamais prévenu. « Se déconnecter » la coupe, et un compte désactivé ne reçoit plus rien. Au toucher, l'application demande la connexion si besoin, puis ouvre « À valider ».
-- **Quel que soit le téléphone de l'organisateur** (décision du 24 décembre 2026) :
-  - *Android* : notification de l'application ;
-  - *ordinateur* : notification du navigateur, activée depuis les réglages de l'admin ;
-  - *iPhone* : même notification web, à condition d'avoir ajouté le site à l'écran d'accueil (règle d'Apple). L'écran des réglages l'explique.
+- **Web Push plutôt que Firebase** (écart avec le plan). La norme suffit pour Chrome, Edge, Firefox et Safari : aucun compte Google, aucune clé à copier, aucune bibliothèque dans le site. La fonction crée ses clés au premier appel et les garde dans Vault. Le chiffrement (RFC 8291, 8292) est écrit dans `_shared/webpush.ts` et testé avec l'exemple de la norme. Firebase ne servira qu'à l'application Android (phase 7).
+- **Une seule fonction**, `notifications`, au lieu de trois (`send-push`, `send-whatsapp`, `recover-code`). « Envoyer la file » est ouverte à tous, sans secret partagé : elle ne reçoit rien et un message ne part qu'une fois. L'appeler trop souvent ne donne rien.
+- **Appareils acceptés** : l'adresse d'un appareil doit appartenir à un service connu (Google, Mozilla, Apple, Microsoft). Sinon, n'importe qui pourrait faire appeler une adresse de son choix par notre fonction.
+- **Équipe** : la déconnexion automatique après 15 min ne coupe pas les notifications, sinon l'organisateur ne serait jamais prévenu. « Se déconnecter » les coupe, et un compte désactivé ne reçoit plus rien.
+- **Étudiant** : un téléphone est lié à la **réservation**, pas à la session : le message arrive même si la session est terminée. « Se déconnecter » le retire.
+- **Realtime** : le canal est public, mais le message est vide. Il dit seulement « relis tes fiches », ce qui demande la session. Repli : relecture toutes les 30 s. Le canal n'est ouvert que sur « Paiement » et « Mes billets ».
+- **WhatsApp** : sans configuration, rien n'est mis en file et les options sont masquées.
+- **Le code n'est jamais écrit dans la file.** Après une réservation, le site appelle la fonction avec la session et le code ; la base vérifie le code, et il ne part qu'une fois, au numéro du réservataire.
+- **Code perdu** : réponse toujours identique, envoyée avant le message, que le numéro existe ou non. L'ancien code n'est remplacé qu'une fois le message accepté par WhatsApp.
 
-  Les trois passent par Firebase et par la même table `device_tokens` (colonne `platform` : `android` ou `web`). Un admin peut activer plusieurs appareils. En secours, « À valider » se relit toutes les 30 s.
-- **Push étudiant** : un téléphone est lié à la **réservation**, pas à la session. Sinon, une session terminée empêcherait le message d'arriver. Un jeton signalé invalide par Firebase est supprimé.
-- **Realtime** : le message ne contient rien, il dit seulement « relis tes fiches ». Repli : relecture toutes les 30 s.
-- **WhatsApp** : sans configuration, les messages ne sont pas mis en file et les options sont masquées. Deux modèles sont à faire approuver par Meta : le code et « réservation validée ».
-- **Le code n'est jamais écrit dans la file.** Après une réservation, le navigateur appelle `send-whatsapp` avec le jeton et le code ; la fonction vérifie le code, puis l'envoie au numéro du réservataire seulement.
-- **Code oublié** (`recover-code`) : réponse toujours identique, que le numéro existe ou non. L'ancien code n'est remplacé qu'une fois le message accepté par WhatsApp.
+**Hors connexion** (`public/sw.js`, écrit à la main plutôt qu'avec `vite-plugin-pwa`). Le site est gardé sur le téléphone dès la première visite, « Mes billets » compris : page d'abord demandée au réseau, copie si rien ne vient en 4 secondes ; fichiers `/assets/` pris dans la copie, leur nom change à chaque version. Les réponses de Supabase n'y passent pas.
 
 | Tâche | Où | Fréquence |
 |---|---|---|
-| Notification d'expiration (`system_notify_expired`) | `pg_cron`, SQL seul : met en file un message par réservation expirée, une seule fois | chaque minute |
-| Relance des envois | `pg_cron`, appelle une Edge Function **seulement si** la file n'est pas vide | chaque minute, 3 essais |
-| Purge (compteurs, sessions expirées, vieux messages) | `pg_cron`, SQL seul | chaque nuit |
-| Garder Supabase actif | GitHub Actions, une lecture de `get_public_settings` | une fois par jour |
+| `bdt-expirations` : un message par réservation expirée, une seule fois | `pg_cron`, SQL seul | chaque minute |
+| `bdt-envois` : réveille la fonction **seulement si** la file n'est pas vide | `pg_cron` et `pg_net` | chaque minute, 3 essais |
+| `bdt-menage` : compteurs, sessions expirées, vieux messages | `pg_cron`, SQL seul | chaque nuit à 3 h 15 |
+| Garder Supabase actif (phase 7) | GitHub Actions, une lecture de `get_public_settings` | une fois par jour |
 
 Si `pg_cron` s'arrête, les places se libèrent quand même : seul le message d'expiration serait en retard.
 
 La tâche quotidienne passe chez **GitHub Actions** car le site Vercel n'a plus de routes serveur. Dans un dépôt **public**, GitHub désactive les tâches planifiées après 60 jours sans activité.
+
+### Contrôle des billets et billet en image
+
+- **`/admin/scanner`** : le bus dont le départ est le plus proche est proposé. La caméra lit le QR code (`qr`, 17 Ko, au lieu de `@zxing/browser`), la base répond, et l'agent appuie sur « Faire monter ». Un reste à encaisser s'affiche en grand sans bloquer. Le billet qui vient d'être traité est ignoré 5 secondes.
+- Billet illisible : « Noter la montée dans le bus » sur la fiche du passager, à 24 h du départ au plus.
+- Le contrôle demande du réseau. Sans réseau : la liste imprimée ou le fichier Excel.
+- **Billet en image** (`lib/ticket-image.ts`) : dessiné sur l'appareil, même sans réseau, à partir du même contenu que l'écran (`domain/ticket.ts`). « Enregistrer » le met dans les téléchargements, « Envoyer » ouvre le menu de partage du téléphone. L'organisateur a le même bouton sur la fiche d'un passager validé.
 
 ## V1.10 Application Android (Capacitor)
 
@@ -599,7 +614,8 @@ La tâche quotidienne passe chez **GitHub Actions** car le site Vercel n'a plus 
 - `versionCode` et `versionName` sont lus dans `package.json` et augmentés par un script à chaque publication.
 - **Signature** : `keystore.properties` et le fichier `.jks` sont ignorés par Git et sauvegardés à deux endroits.
 - **Liens externes** : de simples liens. Capacitor laisse Android ouvrir Wave, WhatsApp ou le téléphone (à vérifier sur un vrai téléphone en phase 7). Si l'application visée n'est pas installée, Android ouvre le navigateur ; on affiche donc toujours aussi le numéro à copier.
-- **Notifications** : chaque message porte la page à ouvrir (`/admin/a-valider`, `/mes-billets`). L'autorisation est demandée au bon moment, après la première réservation ou depuis les réglages de l'admin, jamais au démarrage.
+- **Notifications** (phase 7) : `@capacitor/push-notifications` et Firebase, avec la même table d'appareils (`platform = 'android'`). Chaque message porte la page à ouvrir (`/admin`, `/mes-billets`). L'autorisation est demandée au bon moment, après la première réservation ou depuis les réglages de l'admin, jamais au démarrage.
+- **Billet en image** (phase 7) : « Enregistrer ou envoyer » demande les modules `filesystem` et `share` ; le bouton est masqué d'ici là. L'autorisation de la caméra, pour le scan, est déjà déclarée.
 - **Hors connexion** : les dernières fiches sont gardées par `storage.ts`, avec « dernière mise à jour à … ». Le billet et son QR restent visibles même si la session a expiré. « Se déconnecter » efface tout.
 - **Liens profonds** : `public/.well-known/assetlinks.json` avec l'empreinte de notre clé **et** celle de Google Play, qui signe de nouveau l'application.
 
@@ -621,8 +637,8 @@ La tâche quotidienne passe chez **GitHub Actions** car le site Vercel n'a plus 
 |---|---|
 | Front (`VITE_…`, publics) | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_SITE_URL` |
 | Base, dans chaque voyage | lien de paiement (Wave), saisi par l'organisateur |
-| Vault (lu par la base) | sel de limitation de débit, adresse des Edge Functions, secret partagé |
-| Secrets Supabase (Edge Functions) | `WAVE_API_KEY`, `WAVE_WEBHOOK_SECRET`, `SITE_URL` ; en phase 6 : secret partagé, `FIREBASE_SERVICE_ACCOUNT`, `WA_TOKEN`, `WA_PHONE_ID`, `WA_VERSION`, `WA_CODE_TEMPLATE`, `WA_VALIDATION_TEMPLATE`, `WA_LANGUAGE` |
+| Vault (lu par la base) | sel de limitation de débit, adresse de la fonction « notifications » et ses clés d'envoi (créées toutes seules) |
+| Secrets Supabase (Edge Functions) | `WAVE_API_KEY`, `WAVE_WEBHOOK_SECRET`, `SITE_URL` ; facultatifs : `WA_TOKEN`, `WA_PHONE_ID`, `WA_VERSION`, `WA_CODE_TEMPLATE`, `WA_VALIDATION_TEMPLATE`, `WA_LANGUAGE` ; en phase 7 : `FIREBASE_SERVICE_ACCOUNT` |
 | `.env.local` (ordinateur, projet de test) | les variables publiques seulement |
 | `.env.test` (ordinateur, projet de test) | les variables publiques + clé `service_role` de **test** + `SUPABASE_TEST_PROJECT_REF` |
 
@@ -696,6 +712,11 @@ Supprimés : sièges, priorité de paiement, solde, compte à rebours de 5 min, 
 | `db/connexion` | droits à travers la vraie API, en ligne |
 | `e2e/accueil` | départs, filtre, bus complet, panne de réseau, adresses |
 | `e2e/reserver` | de l'accueil au billet, erreurs de saisie, refus, renvoi d'une demande, connexion, hors connexion, annulation |
+| `sql/notifications`, `unit/webpush` | de la réservation à la notification déchiffrée sur un faux téléphone ; code envoyé, code perdu, limites |
+| `unit/boarding` | bus proposé au contrôle, réponses, contenu du billet |
+| `e2e/scanner` | fausse caméra qui montre un vrai QR code : monter, refus, montée notée sur la fiche |
+| `e2e/billet` | image enregistrée dont le QR code se relit, envoi, site rouvert sans réseau |
+| `e2e/notifications` | activation, déconnexion, signal en direct, code par WhatsApp |
 | `e2e/largeurs` | aucune page ne déborde à 320, 360, 390, 430, 768, 1024 et 1440 px, fenêtres et messages d'erreur compris |
 
 Vérifié à la main en phase 3, avec quatre connexions directes à la base au même instant pour une seule place : un seul inscrit avec le verrou des voyages, trois si on le retire. Les tests en ligne partent d'une seule adresse IP et ne peuvent pas reproduire tout à fait ce cas (voir l'en-tête de `db/concurrence`).
@@ -730,8 +751,8 @@ Arrêt à la fin de chaque phase : résumé, points à vérifier, commandes à l
 | 3. RPC | fonctions et tests (les 17 cas de V1.12 d'abord) |
 | 4. Pages publiques | accueil et contact de l'organisateur, voyage, réservation et paiement Wave, Mes billets, information, conditions, guide. Présentation refaite (`DESIGN.md` §6) |
 | 5. Admin | **terminée.** même présentation que les pages étudiant ; connexion, À valider (en attente et expirées), voyages, passagers, réglages, journal, export |
-| 6. Notifications et scan | Realtime, push admin et étudiant, expiration, WhatsApp, code oublié, scan du billet (son QR est déjà affiché depuis la phase 4) |
-| 7. Livraison | APK signé, Vercel, import, Playwright, README |
+| 6. Notifications et scan | **terminée pour le site.** Signal en direct, notifications de l'équipe et des étudiants, expiration, WhatsApp, code perdu, scan, billet en image, site lisible sans réseau |
+| 7. Livraison | APK signé avec ses notifications (Firebase) et l'enregistrement du billet, Vercel, import, sauvegardes, maintien en activité |
 
 ## V1.15 Ce qui reste valable de l'ancien plan
 

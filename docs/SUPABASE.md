@@ -127,6 +127,14 @@ npm run check:env -- .env.test    # vérifie .env.test et le garde-fou
 
 Facultatif au début : sans cela, l'organisateur valide chaque paiement à la main. La marche à suivre est dans [WAVE.md](WAVE.md). À faire dans le projet de **production**, avec sa propre adresse de webhook.
 
+## Étape 10 — Mettre en ligne les notifications
+
+```bash
+npm run functions:deploy
+```
+
+Aucune clé à créer. La suite, avec l'activation sur chaque appareil et WhatsApp, est dans [NOTIFICATIONS.md](NOTIFICATIONS.md).
+
 ---
 
 ## Plans et coûts (rappel)

@@ -23,13 +23,13 @@ La suite de ce guide explique comment ne plus rien vérifier à la main.
 
 > ⚠ La clé Wave permet d'encaisser au nom de votre compte. Elle ne va **que** dans les secrets de Supabase : jamais dans le code, dans Vercel, dans un message ni dans une capture d'écran.
 
-## Étape 1 — Mettre en ligne les deux fonctions
+## Étape 1 — Mettre en ligne les fonctions
 
 ```bash
 npm run functions:deploy
 ```
 
-Dans le tableau de bord Supabase, *Edge Functions* montre alors `wave-checkout` et `wave-webhook`.
+Dans le tableau de bord Supabase, *Edge Functions* montre alors `wave-checkout`, `wave-webhook` et `notifications` ([NOTIFICATIONS.md](NOTIFICATIONS.md)).
 
 ## Étape 2 — Créer la clé dans Wave
 
