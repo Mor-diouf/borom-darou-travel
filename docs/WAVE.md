@@ -1,8 +1,19 @@
 # Relier le compte Wave
 
-Une fois le compte relié, l'étudiant paie le montant exact dans Wave, Wave prévient le site, et **les billets partent tout seuls**. Vous n'avez plus rien à vérifier, sauf les cas particuliers (voir plus bas).
+Une fois le compte relié, l'étudiant paie le montant exact dans Wave (tout, ou l'acompte), Wave prévient le site, et **les billets partent tout seuls**. Vous n'avez plus rien à vérifier, sauf les cas particuliers (voir plus bas).
 
-Tant que le compte n'est pas relié, le site fonctionne en **validation manuelle** : chaque caravane a son lien Wave, et vous appuyez sur « Valider ».
+Tant que le compte n'est pas relié, le site fonctionne en **validation manuelle** : les étudiants paient avec votre lien Wave, et vous appuyez sur « Valider ».
+
+## Avant de relier le compte : un seul lien, au montant exact
+
+1. **Réglages → Paiement et réservation → « Mon lien de paiement Wave »** : coller votre lien marchand, par exemple `https://pay.wave.com/m/M_sn_XXXX/c/sn/`. Un seul lien sert pour toutes les caravanes.
+2. Appuyer sur **« Essayer mon lien avec 100 F »** depuis un téléphone où Wave est installé : 100 F doivent déjà être écrits. Inutile de payer.
+
+Le site ajoute lui-même le montant à la fin du lien : `?amount=8000` pour un tarif de 8 000 F, `?amount=1500` pour un acompte, `?amount=17000` pour deux passagers à 8 500 F.
+
+**À vérifier à chaque validation** : le montant reçu dans Wave. L'étudiant peut changer le montant avant de payer, et le lien ne dit pas au site qui a payé. Sur la fiche, choisir « Acompte » ou « Tout » selon ce que vous avez reçu.
+
+La suite de ce guide explique comment ne plus rien vérifier à la main.
 
 ## Ce qu'il faut
 
@@ -91,6 +102,6 @@ Ensuite, « C'est réglé » retire la carte. Le site n'envoie jamais d'argent :
 | « Clé du compte Wave : refusée par Wave » | clé mal copiée, supprimée, ou sans l'API Checkout | étape 2 |
 | Le billet n'arrive qu'au retour de l'étudiant sur le site | le message de Wave n'arrive pas | vérifier l'adresse et le secret du webhook (étapes 3 et 4) ; *Edge Functions → wave-webhook → Logs* |
 | « Wave ne répond pas pour le moment » | fonctions non déployées, ou Wave en panne | étape 1, puis les journaux de `wave-checkout` |
-| Wave est en panne longtemps | — | Réglages → « Revenir à la validation manuelle », et mettre un lien Wave dans chaque caravane |
+| Wave est en panne longtemps | — | vérifier « Mon lien de paiement Wave » dans les réglages, puis « Revenir à la validation manuelle » |
 
 **Changer de clé** : créer la nouvelle dans Wave, remplacer `WAVE_API_KEY` dans Supabase, « Tester la connexion », puis supprimer l'ancienne dans Wave.

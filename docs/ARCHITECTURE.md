@@ -8,7 +8,7 @@
 
 # V2 — Caravanes par université
 
-Décidée le 25 décembre 2026. Elle remplace, dans la v1 ci-dessous, tout ce qui concerne l'**acompte**, les **deux villes de départ**, le **modèle d'itinéraire** et le **numéro de place**. Le reste de la v1 (sécurité, session, journal, notifications, application Android) est inchangé.
+Décidée le 25 décembre 2026. Elle remplace, dans la v1 ci-dessous, tout ce qui concerne le **lien de paiement par caravane**, les **deux villes de départ**, le **modèle d'itinéraire** et le **numéro de place**. L'acompte devient un choix de l'étudiant. Le reste de la v1 (sécurité, session, journal, notifications, application Android) est inchangé.
 
 ## V2.1 L'essentiel
 
@@ -16,7 +16,9 @@ Décidée le 25 décembre 2026. Elle remplace, dans la v1 ci-dessous, tout ce qu
 - **On réserve par université** : Ziguinchor (UASZ) et Kolda (UASZ/K) sont ouvertes, Bambey (UABD) et Thiès (UIDT) sont affichées « indisponibles ». L'organisateur les ouvre d'une case à cocher.
 - **Chaque université a ses lignes**, dans les deux sens : Dakar – Mbour, Saint-Louis – Louga, Louga, Touba, Thiès – Bambey.
 - **Plusieurs bus peuvent partir à la même heure** : le même nom de bus n'est refusé que pour la même ligne, le même sens et la même heure.
-- **Paiement intégral par Wave**, sans acompte ni choix de place. Wave confirme et le billet part tout seul. Tant que le compte Wave Business n'est pas relié, l'organisateur valide à la main.
+- **Paiement par Wave seulement**, sans choix de place. L'étudiant choisit de **tout payer** ou de verser un **acompte** (1 500 F par passager, modifiable dans les réglages) ; le reste se paie à l'organisateur le jour du départ.
+- **Un seul lien Wave pour tout le site**, dans les réglages. Le site écrit le montant à la fin : `…?amount=8000`.
+- **Validation** : Wave confirme et le billet part tout seul. Tant que le compte Wave Business n'est pas relié, l'organisateur valide à la main.
 - **Arrêts, tarifs et points d'embarquement se modifient par ligne**, pas par caravane : un seul enregistrement met à jour toutes les caravanes à venir, dans les deux sens.
 
 ## V2.2 Base (migrations 0016 à 0020)
@@ -27,10 +29,12 @@ Décidée le 25 décembre 2026. Elle remplace, dans la v1 ci-dessous, tout ce qu
 | `routes` | une ligne : villes, heures d'embarquement habituelles, et `stops` en JSON, dans l'ordre de l'aller : `[{ name, fare, points: [{ name, fare }] }]` |
 | `trips` | `route_id` et `direction` (`to_campus` / `from_campus`) remplacent `origin` |
 | `boarding_points` | `fare` facultatif : vide, c'est le tarif de l'arrêt |
-| `passengers` | `dropoff_point_id` : au retour, le lieu précis où l'on descend. `price` est le montant à payer |
-| `wave_payments` | une ligne par page de paiement demandée à Wave ; `problem` si le billet n'a pas pu être émis |
+| `passengers` | `dropoff_point_id` : au retour, le lieu précis où l'on descend. `price` est le tarif, `deposit_amount` l'acompte possible, jamais plus que le tarif |
+| `bookings` | `pay_deposit` : le choix de l'étudiant, acompte ou tout, pour toute la réservation |
+| `public_settings` | `wave_auto`, `wave_link` (le lien unique, `https://pay.wave.com/…`), `deposit_amount` |
+| `wave_payments` | une ligne par page de paiement demandée à Wave, pour l'acompte (`deposit`) ou pour tout ; `problem` si le billet n'a pas pu être émis |
 
-Supprimés : `route_templates` et ses deux tables, `deposit_amount`, `seat_no`, `payment_method`, les numéros Orange Money et Mixx.
+Supprimés : `route_templates` et ses deux tables, `trips.payment_url`, `seat_no`, `payment_method`, les numéros Orange Money et Mixx. La migration 0017 reprend dans les réglages le lien Wave le plus utilisé par les caravanes.
 
 **De la ligne au voyage.** `private.apply_route` recopie la ligne dans le voyage, à sa création puis à chaque modification de la ligne. Les arrêts et les points sont retrouvés par leur nom :
 
@@ -44,10 +48,14 @@ Supprimés : `route_templates` et ses deux tables, `deposit_amount`, `seat_no`, 
 
 | | Automatique (`wave_auto`) | Manuel |
 |---|---|---|
-| Page de paiement | créée au montant exact | lien Wave de la caravane, montant à saisir |
+| Page de paiement | créée au montant exact | lien des réglages, montant déjà écrit (`?amount=`) |
 | Places gardées | 30 min, prolongées tant que la page est payable, au plus 1 h après la réservation | `booking_expiry_hours` (4 h) |
-| Validation | par Wave | par l'organisateur |
-| Lien Wave de la caravane | inutile | obligatoire pour publier |
+| Validation | par Wave | par l'organisateur, qui indique « Acompte » ou « Tout » |
+| Lien Wave des réglages | inutile | obligatoire pour publier une caravane |
+
+**Acompte ou tout.** Le choix se fait sur la page de paiement et peut changer tant que la réservation est en attente (`passenger_choose_payment`). `private.amount_due` est le seul endroit qui calcule le montant dû. Les montants sont copiés à la réservation : changer l'acompte dans les réglages ne touche pas les réservations déjà faites. Un billet payé par acompte porte le **reste à payer le jour du départ**, comme les listes de l'organisateur.
+
+**Limite du lien manuel.** Le montant est proposé par le lien, mais l'étudiant peut le changer, et Wave ne dit pas au site qui a payé. L'organisateur compare donc le montant reçu dans Wave avant de valider (`admin_validate(…, p_deposit)` note ce qu'il a vraiment reçu). Seul le compte Wave Business relié supprime cette vérification.
 
 ```
 « Payer avec Wave » ─► wave-checkout (payer) ─► system_wave_prepare ─► API Wave ─► page de paiement
@@ -74,12 +82,12 @@ Règles à ne pas casser :
 | `/` | les universités |
 | `/universites/:id?sens=aller\|retour` | départs par ligne, dans un sens |
 | `/voyages/:id`, `/reserver/:id` | arrêts, points et tarifs ; un passager choisit son arrêt puis son point |
-| `/paiement/:id` | code de réservation, puis paiement ; `?retour=ok\|echec` au retour de Wave |
+| `/paiement/:id` | choix « Tout payer » ou « Payer un acompte », paiement, code de réservation ; `?retour=ok\|echec` au retour de Wave |
 | `/paiement/merci` | retour de Wave quand la réservation vient de l'application Android |
 | `/admin` | en automatique : paiements à régler et réservations pas encore payées ; en manuel : paiements à vérifier |
 | `/admin/voyages` | caravanes rangées par université, corbeille |
 | `/admin/lignes?ligne=…` | « Arrêts et tarifs » : lignes, arrêts, points, prix, ouverture d'une université |
-| `/admin/reglages/paiement` | relier le compte Wave, tester la connexion |
+| `/admin/reglages/paiement` | lien Wave et son essai à 100 F, acompte, délais ; relier le compte Wave, tester la connexion |
 
 Après une réservation, l'étudiant arrive sur `/paiement/:id` au lieu d'être envoyé directement chez Wave : son **code de réservation** s'affiche là, une seule fois.
 
@@ -88,9 +96,10 @@ Après une réservation, l'étudiant arrive sur `/paiement/:id` au lieu d'être 
 | Fichier | Contenu |
 |---|---|
 | `sql/wave` | du clic au billet avec un faux Wave : signature, double message, montant différent, paiement tardif, bus rempli, annulation |
+| `sql/reserver`, `sql/mes-billets`, `sql/valider` | acompte ou tout : montant dû, changement de choix, reste à payer, lien Wave jamais public |
 | `sql/voyages`, `sql/lecture-publique` | lignes, points, tarifs par point, inversion au retour, même heure sur deux lignes |
 | `unit/admin`, `unit/wizard`, `unit/deadlines` | formulaire d'une ligne, tarif d'un passager, durée de garde |
-| `e2e/accueil`, `e2e/reserver`, `e2e/admin` | choix de l'université, paiement automatique et manuel, « Arrêts et tarifs », liaison du compte Wave |
+| `e2e/accueil`, `e2e/reserver`, `e2e/admin` | choix de l'université, paiement automatique et manuel, montant écrit dans le lien, acompte ou tout, « Arrêts et tarifs », liaison du compte Wave |
 
 ## V2.6 À confirmer avec l'organisateur
 
@@ -100,12 +109,13 @@ Après une réservation, l'étudiant arrive sur `/paiement/:id` au lieu d'être 
 | 2 | Annulation définitive après paiement | 1 500 F retenus par personne, comme dans la première version (`CANCELLATION_FEE`) |
 | 3 | Rendez-vous au retour, à Kolda | « Université de Kolda » |
 | 4 | Sigle de l'université de Bambey | « UABD », comme demandé |
+| 5 | Reste à payer après un acompte | payé à l'organisateur le jour du départ, hors du site |
 
 ---
 
 # v1 définitive
 
-> L'acompte, les deux villes de départ, le modèle d'itinéraire et le numéro de place décrits ici sont remplacés par la [V2](#v2--caravanes-par-université).
+> Le lien de paiement par caravane, les deux villes de départ, le modèle d'itinéraire et le numéro de place décrits ici sont remplacés par la [V2](#v2--caravanes-par-université).
 
 | | |
 |---|---|
