@@ -13,20 +13,20 @@ Décidée le 25 décembre 2026. Elle remplace, dans la v1 ci-dessous, tout ce qu
 ## V2.1 L'essentiel
 
 - **Nom** : « BROM DAROU TRAVEL / CARAVANE ETUDIANTES » (`brand_name` et `brand_suffix`, modifiables dans les réglages). L'identifiant Android `sn.boromdaroutravel.app` ne change pas : c'est une clé technique.
-- **On réserve par université** : Ziguinchor (UASZ) et Kolda (UASZ/K) sont ouvertes, Bambey (UABD) et Thiès (UIDT) sont affichées « indisponibles ». L'organisateur les ouvre d'une case à cocher.
-- **Chaque université a ses lignes**, dans les deux sens : Dakar – Mbour, Saint-Louis – Louga, Louga, Touba, Thiès – Bambey.
-- **Plusieurs bus peuvent partir à la même heure** : le même nom de bus n'est refusé que pour la même ligne, le même sens et la même heure.
+- **On réserve par université** : Ziguinchor (UASZ), Kolda (UASZ/K), Bambey (UABD) et Thiès (UIDT), ouvertes toutes les quatre. L'organisateur ouvre ou ferme chacune d'une case à cocher ; fermée, elle est affichée « indisponible ».
+- **L'organisateur définit le trajet en créant la caravane** (migration 0023) : lieu de départ, lieu d'arrivée (l'un des deux est l'université), arrêts entre les deux, et pour chacun ses lieux de montée et son prix. Rien n'est écrit d'avance.
+- **Plusieurs bus peuvent partir à la même heure** : le même nom de bus n'est refusé que pour la même trajet, le même sens et la même heure.
 - **Paiement par Wave seulement**, sans choix de place. L'étudiant choisit de **tout payer** ou de verser un **acompte** (1 500 F par passager, modifiable dans les réglages) ; le reste se paie à l'organisateur le jour du départ.
 - **Un seul lien Wave pour tout le site**, dans les réglages. Le site écrit le montant à la fin : `…?amount=8000`.
 - **Validation** : Wave confirme et le billet part tout seul. Tant que le compte Wave Business n'est pas relié, l'organisateur valide à la main.
-- **Arrêts, tarifs et points d'embarquement se modifient par ligne**, pas par caravane : un seul enregistrement met à jour toutes les caravanes à venir, dans les deux sens.
+- **Arrêts, prix et lieux de montée se modifient par caravane** (« Modifier »). « Ajouter un bus » reprend le trajet d'une autre caravane, et « Depuis… » le retourne.
 
 ## V2.2 Base (migrations 0016 à 0020)
 
 | Table | Contenu |
 |---|---|
 | `universities` | nom, sigle, ville, `is_open`, lieux de rendez-vous au retour (`campus_points`) |
-| `routes` | une ligne : villes, heures d'embarquement habituelles, et `stops` en JSON, dans l'ordre de l'aller : `[{ name, fare, points: [{ name, fare }] }]` |
+| `routes` | le nom d'un trajet, créé tout seul : l'université et l'autre bout (`cities = {Dakar}`). Réunit les bus d'un même trajet |
 | `trips` | `route_id` et `direction` (`to_campus` / `from_campus`) remplacent `origin` |
 | `boarding_points` | `fare` facultatif : vide, c'est le tarif de l'arrêt |
 | `passengers` | `dropoff_point_id` : au retour, le lieu précis où l'on descend. `price` est le tarif, `deposit_amount` l'acompte possible, jamais plus que le tarif |
@@ -36,10 +36,11 @@ Décidée le 25 décembre 2026. Elle remplace, dans la v1 ci-dessous, tout ce qu
 
 Supprimés : `route_templates` et ses deux tables, `trips.payment_url`, `seat_no`, `payment_method`, les numéros Orange Money et Mixx. La migration 0017 reprend dans les réglages le lien Wave le plus utilisé par les caravanes.
 
-**De la ligne au voyage.** `private.apply_route` recopie la ligne dans le voyage, à sa création puis à chaque modification de la ligne. Les arrêts et les points sont retrouvés par leur nom :
+**Le trajet d'un voyage.** `private.apply_trip_route` écrit les arrêts envoyés par le formulaire, dans l'ordre du voyage. Les arrêts et les points sont retrouvés par leur nom ; `was` donne l'ancien nom de ce qui a été renommé :
 
-- aller : l'ordre de la ligne ; on **monte** à un point de l'arrêt, on descend à l'université ;
-- retour : l'ordre inversé ; on monte au rendez-vous de l'université, on **descend** à un point de l'arrêt ;
+- aller : le départ, puis les arrêts ; on **monte** à un point de l'arrêt, on descend à l'université ;
+- retour : les arrêts, puis l'arrivée ; on monte au rendez-vous de l'université (`campus_points`), on **descend** à un point de l'arrêt ;
+- dès qu'un passager est inscrit, l'université, le sens et les deux bouts ne changent plus ;
 - un arrêt à 0 F n'est pas proposé aux étudiants ; une caravane sans aucun tarif ne peut pas être publiée ;
 - un arrêt ou un point supprimé qui figure sur un billet reste sur ce billet, mais n'est plus proposé ;
 - les réservations existantes gardent leur prix.
@@ -86,7 +87,7 @@ Règles à ne pas casser :
 | `/paiement/merci` | retour de Wave quand la réservation vient de l'application Android |
 | `/admin` | en automatique : paiements à régler et réservations pas encore payées ; en manuel : paiements à vérifier |
 | `/admin/voyages` | caravanes rangées par université, corbeille |
-| `/admin/lignes?ligne=…` | « Arrêts et tarifs » : lignes, arrêts, points, prix, ouverture d'une université |
+| `/admin/universites` | ouvrir ou fermer une université, rendez-vous proposés au retour |
 | `/admin/reglages/paiement` | lien Wave et son essai à 100 F, acompte, délais ; relier le compte Wave, tester la connexion |
 
 Après une réservation, l'étudiant arrive sur `/paiement/:id` au lieu d'être envoyé directement chez Wave : son **code de réservation** s'affiche là, une seule fois.
@@ -97,15 +98,15 @@ Après une réservation, l'étudiant arrive sur `/paiement/:id` au lieu d'être 
 |---|---|
 | `sql/wave` | du clic au billet avec un faux Wave : signature, double message, montant différent, paiement tardif, bus rempli, annulation |
 | `sql/reserver`, `sql/mes-billets`, `sql/valider` | acompte ou tout : montant dû, changement de choix, reste à payer, lien Wave jamais public |
-| `sql/voyages`, `sql/lecture-publique` | lignes, points, tarifs par point, inversion au retour, même heure sur deux lignes |
+| `sql/voyages`, `sql/lecture-publique` | trajet écrit par caravane, points, tarifs par point, arrêts renommés ou retirés, même heure sur deux trajets |
 | `unit/admin`, `unit/wizard`, `unit/deadlines` | formulaire d'une ligne, tarif d'un passager, durée de garde |
-| `e2e/accueil`, `e2e/reserver`, `e2e/admin` | choix de l'université, paiement automatique et manuel, montant écrit dans le lien, acompte ou tout, « Arrêts et tarifs », liaison du compte Wave |
+| `e2e/accueil`, `e2e/reserver`, `e2e/admin` | choix de l'université, paiement automatique et manuel, montant écrit dans le lien, acompte ou tout, trajet écrit en créant la caravane, liaison du compte Wave |
 
 ## V2.6 À confirmer avec l'organisateur
 
 | # | Question | En attendant |
 |---|---|---|
-| 1 | Tarifs des neuf nouvelles lignes | 0 F : à renseigner avant de publier |
+| 1 | ~~Tarifs des neuf nouvelles lignes~~ | réglé : l'organisateur écrit le trajet et les prix de chaque caravane |
 | 2 | Annulation définitive après paiement | 1 500 F retenus par personne, comme dans la première version (`CANCELLATION_FEE`) |
 | 3 | Rendez-vous au retour, à Kolda | « Université de Kolda » |
 | 4 | Sigle de l'université de Bambey | « UABD », comme demandé |
@@ -303,7 +304,8 @@ Les 15 anciennes migrations décrivaient surtout ce que l'on supprimait. Elles o
 0021_notifications      signal booking:<id>, pg_cron, pg_net, clés d'envoi, code par WhatsApp
 --- phase 7 ---
 0022_sauvegarde         admin_backup (Réglages → Sauvegarde) et restauration
-0023_import             reprise des anciennes données, si besoin
+0023_trajet_libre       trajet défini par caravane, fin des lignes toutes faites
+0024_import             reprise des anciennes données, si besoin
 ```
 
 Le vrai nom d'un fichier commence par une date (`20261224100003_voyages.sql`) : Supabase les applique dans cet ordre.

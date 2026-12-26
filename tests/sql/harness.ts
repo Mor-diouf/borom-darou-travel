@@ -16,6 +16,7 @@ import type { PublicTripDetail } from "@/lib/domain/public-types";
 import type { Direction } from "@/lib/domain/types";
 
 import { reservePayload, type Passager } from "../payload";
+import { DAKAR, trajet, type Arret } from "../trajets";
 import { openDatabase } from "./build";
 
 export type Role = "anon" | "authenticated" | "service_role";
@@ -110,22 +111,21 @@ export class TestDb {
     return { role: "authenticated", uid: id };
   }
 
-  /** Ligne d'une université, par sa première ville. */
+  /** Ligne d'une université, par le bout qui n'est pas l'université. */
   async route(university: University = "ziguinchor", city = "Dakar"): Promise<string> {
     return (
-      await this.one<{ id: string }>(
-        `select id from public.routes where university_id = $1 and cities[1] = $2`,
-        [university, city],
-      )
+      await this.one<{ id: string }>(`select private.route_for($1, $2) as id`, [university, city])
     ).id;
   }
 
   /**
-   * Voyage publié sur la ligne de Dakar, au retour par défaut (l'arrêt est alors la
-   * destination), avec les arrêts et les points de la ligne. Départ dans 3 jours.
+   * Voyage publié entre Dakar et l'université, au retour par défaut (l'arrêt est alors
+   * la destination). Départ dans 3 jours.
    */
   async trip(o: Partial<TripOptions> = {}): Promise<string> {
     const depart = new Date(Date.now() + (o.inHours ?? 72) * HOUR);
+    const sens = o.direction ?? "from_campus";
+    const arrets = o.stops ?? DAKAR;
     const cloture = new Date(depart.getTime() - (o.closesHoursBefore ?? 1) * HOUR);
     const { id } = await this.one<{ id: string }>(
       `insert into public.trips (bus_label, route_id, direction, departure_at, boarding_time,
@@ -133,15 +133,18 @@ export class TestDb {
        values ($1, $2, $3, $4, '17:30', $5, $6, $7) returning id`,
       [
         o.bus ?? `Bus ${Math.floor(Math.random() * 1e6)}`,
-        o.route ?? (await this.route(o.university)),
-        o.direction ?? "from_campus",
+        await this.route(o.university, arrets[0]!.name),
+        sens,
         depart.toISOString(),
         cloture.toISOString(),
         o.capacity ?? 60,
         o.published ?? true,
       ],
     );
-    await this.query(`select private.apply_route($1)`, [id]);
+    await this.query(`select private.apply_trip_route($1, $2)`, [
+      id,
+      JSON.stringify(trajet(sens, arrets)),
+    ]);
     return id;
   }
 
@@ -235,8 +238,8 @@ export type University = "ziguinchor" | "kolda" | "bambey" | "thies";
 export interface TripOptions {
   bus: string;
   university: University;
-  /** Identifiant d'une ligne (voir route()) ; celle de Dakar par défaut. */
-  route: string;
+  /** Dans l'ordre de l'aller ; le trajet de Dakar par défaut. */
+  stops: Arret[];
   direction: Direction;
   /** Départ dans … heures (négatif = déjà parti). */
   inHours: number;

@@ -6,7 +6,7 @@ import {
   ExternalLink,
   HardDriveDownload,
   History,
-  MapPin,
+  GraduationCap,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
@@ -57,10 +57,10 @@ export function Reglages() {
         {isOwner && (
           <>
             <Ligne
-              to="/admin/lignes"
-              icon={<MapPin aria-hidden />}
-              title="Arrêts et tarifs"
-              text="Universités, trajets, points d'embarquement, prix"
+              to="/admin/universites"
+              icon={<GraduationCap aria-hidden />}
+              title="Universités"
+              text="Ouvrir ou fermer, rendez-vous au retour"
             />
             {Object.entries(SECTIONS).map(([cle, s]) => (
               <Ligne key={cle} to={`/admin/reglages/${cle}`} title={s.title} text={s.text} />

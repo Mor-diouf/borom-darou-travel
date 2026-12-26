@@ -1,4 +1,4 @@
-import { Copy, FileSpreadsheet, MapPin, Pencil, ScanQrCode, Search } from "lucide-react";
+import { Copy, FileSpreadsheet, Pencil, ScanQrCode, Search } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
@@ -153,9 +153,6 @@ function Actions({
             </ButtonLink>
             <ButtonLink variant="outline" to={`/admin/voyages/nouveau?copie=${trip.id}`}>
               <Copy aria-hidden /> Ajouter un bus
-            </ButtonLink>
-            <ButtonLink variant="outline" to={`/admin/lignes?ligne=${trip.route_id}`}>
-              <MapPin aria-hidden /> Arrêts et tarifs
             </ButtonLink>
           </>
         )}

@@ -44,7 +44,7 @@ describe("liste des voyages", () => {
 
     expect(await lire(agent, id)).toMatchObject({
       university: "UASZ",
-      cities: ["Ziguinchor", "Mbour", "Dakar"],
+      cities: ["Ziguinchor", "Dakar"],
       confirmed: 2,
       boarded: 1,
       pending: 3,

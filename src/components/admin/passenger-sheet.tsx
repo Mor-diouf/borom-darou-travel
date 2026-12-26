@@ -10,16 +10,12 @@ import { Notice } from "@/components/ui/notice";
 import { Sheet } from "@/components/ui/sheet";
 import { StatusPill } from "@/components/ui/status-pill";
 import { CANCELLATION_FEE } from "@/content/conditions";
-import { useAdmin, useAdminAction, useAdminTrips } from "@/hooks/useAdmin";
+import { useAdmin, useAdminAction, useAdminTrips, useTripStops } from "@/hooks/useAdmin";
 import { useNow } from "@/hooks/useNow";
 import type { AdminPassenger } from "@/lib/domain/admin-types";
 import { formatPhone, normalizePhone } from "@/lib/domain/identity";
 import { formatMoneyShort } from "@/lib/domain/money";
-import {
-  DIRECTION_LABELS,
-  type PublicBoardingPoint,
-  type PublicStop,
-} from "@/lib/domain/public-types";
+import { DIRECTION_LABELS, type PublicBoardingPoint } from "@/lib/domain/public-types";
 import { formatShortDateTime, HOUR_MS } from "@/lib/domain/time";
 import {
   boardingPoints,
@@ -298,20 +294,7 @@ function Corriger({ p, onDone }: { p: AdminPassenger; onDone: () => void }) {
     boardingPointId: p.boarding_point_id,
     dropoffPointId: p.dropoff_point_id ?? "",
   });
-  const { data } = useQuery({
-    queryKey: ["admin", "arrets", p.trip_id],
-    queryFn: async () => {
-      const [stops, points] = await Promise.all([
-        lire<PublicStop[]>(
-          supabase.from("trip_stops").select().eq("trip_id", p.trip_id).order("position"),
-        ),
-        lire<(PublicBoardingPoint & { is_active: boolean })[]>(
-          supabase.from("boarding_points").select().eq("trip_id", p.trip_id).order("position"),
-        ),
-      ]);
-      return { stops, points };
-    },
-  });
+  const { data } = useTripStops(p.trip_id);
   // Points fermés et arrêts sans tarif : gardés seulement s'ils sont ceux du passager.
   const trip = data && {
     direction: p.direction,

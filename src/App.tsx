@@ -102,9 +102,9 @@ export const router = createBrowserRouter([
         lazy: async () => ({ Component: (await import("./pages/admin/Voyages")).Voyages }),
       },
       {
-        path: "lignes",
-        handle: { title: "Arrêts et tarifs", back: "/admin/voyages" },
-        lazy: async () => ({ Component: (await import("./pages/admin/Lignes")).Lignes }),
+        path: "universites",
+        handle: { title: "Universités", back: "/admin/reglages" },
+        lazy: async () => ({ Component: (await import("./pages/admin/Universites")).Universites }),
       },
       {
         path: "voyages/nouveau",

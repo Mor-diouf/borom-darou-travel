@@ -97,14 +97,16 @@ describe("transférer", () => {
     expect((await fiche(id)).trip_id).toBe(t);
   });
 
-  it("vers une autre ligne de la même université, si elle dessert le même arrêt", async () => {
+  it("vers un autre trajet de la même université, s'il dessert le même arrêt", async () => {
     const [stLouis, louga] = [
-      await db.trip({ route: await db.route("ziguinchor", "Saint-Louis") }),
-      await db.trip({ route: await db.route("ziguinchor", "Louga") }),
+      await db.trip({
+        stops: [
+          { name: "Saint-Louis", fare: 9000 },
+          { name: "Louga", fare: 9000 },
+        ],
+      }),
+      await db.trip({ stops: [{ name: "Louga", fare: 9000 }] }),
     ];
-    await db.query(`update public.trip_stops set fare = 9000 where trip_id = any($1)`, [
-      [stLouis, louga],
-    ]);
     const inscrire = async (arret: string) =>
       (await db.reserveOk(stLouis, [{ nom: "Awa Diop", tel: tel(), arret }])).ids[0]!;
     expect(await deplacer(await inscrire("Louga"), louga)).toMatchObject({ trip_id: louga });
@@ -214,7 +216,7 @@ describe("scan et embarquement", () => {
       result: "valid",
       full_name: "Passager A",
       remaining: 0,
-      cities: ["Ziguinchor", "Mbour", "Dakar"],
+      cities: ["Ziguinchor", "Dakar"],
       stop: "Kaolack",
       trip_id: t,
     });

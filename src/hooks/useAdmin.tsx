@@ -6,13 +6,13 @@ import type {
   AdminPassenger,
   AdminProfile,
   AdminTrip,
-  Route,
   University,
   WaveAlert,
 } from "@/lib/domain/admin-types";
 import { toValidate } from "@/lib/domain/admin-view";
 import type { AdminSettings } from "@/lib/domain/settings-form";
 import { isNative } from "@/lib/native";
+import type { PublicBoardingPoint, PublicStop } from "@/lib/domain/public-types";
 import { lire } from "@/lib/rpc";
 import { supabase } from "@/lib/supabase";
 
@@ -143,22 +143,34 @@ export function useWaveAlerts() {
   });
 }
 
-/**
- * Universités et lignes. Relues à chaque ouverture de page, puis seulement après un
- * enregistrement : une relecture ne doit pas effacer une saisie en cours.
- */
-export function useAdminLines() {
+// Relus à chaque ouverture de page, puis seulement après un enregistrement : une
+// relecture ne doit pas effacer une saisie en cours.
+const FORMULAIRE = { staleTime: Infinity, gcTime: 0 };
+
+export function useAdminUniversities() {
   return useQuery({
-    queryKey: ["admin", "lignes"],
+    queryKey: ["admin", "universites"],
+    queryFn: () => lire<University[]>(supabase.from("universities").select().order("position")),
+    ...FORMULAIRE,
+  });
+}
+
+/** Arrêts et points d'un voyage, fermés compris. */
+export function useTripStops(tripId: string) {
+  return useQuery({
+    queryKey: ["admin", "arrets", tripId],
     queryFn: async () => {
-      const [universities, routes] = await Promise.all([
-        lire<University[]>(supabase.from("universities").select().order("position")),
-        lire<Route[]>(supabase.from("routes").select().order("position")),
+      const [stops, points] = await Promise.all([
+        lire<PublicStop[]>(
+          supabase.from("trip_stops").select().eq("trip_id", tripId).order("position"),
+        ),
+        lire<(PublicBoardingPoint & { is_active: boolean })[]>(
+          supabase.from("boarding_points").select().eq("trip_id", tripId).order("position"),
+        ),
       ]);
-      return { universities, routes };
+      return { stops, points };
     },
-    staleTime: Infinity,
-    gcTime: 0,
+    ...FORMULAIRE,
   });
 }
 

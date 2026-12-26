@@ -1,6 +1,7 @@
 /**
  * Formes des données de l'administration
- * (supabase/migrations/20261225100019_fn_admin_lignes.sql et …100020_wave.sql).
+ * (supabase/migrations/20261225100019_fn_admin_lignes.sql, …100020_wave.sql et
+ * 20261226100023_trajet_libre.sql).
  */
 import type { StatusCode } from "./status";
 import type { AdminRole, Direction } from "./types";
@@ -21,33 +22,8 @@ export interface University {
   short_name: string;
   city: string;
   is_open: boolean;
-  /** Lieux de rendez-vous au retour ; vide : le nom de l'université. */
+  /** Lieux de rendez-vous proposés au retour ; vide : le nom de l'université. */
   campus_points: string[];
-}
-
-/** Table routes : une ligne, avec ses arrêts et ses tarifs dans l'ordre de l'aller. */
-export interface Route {
-  id: string;
-  university_id: string;
-  position: number;
-  /** Sans l'université : ["Dakar", "Mbour"]. */
-  cities: string[];
-  boarding_time_to: string;
-  boarding_time_from: string;
-  stops: RouteStop[];
-  /** À renvoyer en modifiant, pour ne pas écraser le travail d'un autre admin. */
-  version: number;
-}
-
-export interface RouteStop {
-  name: string;
-  /** 0 = à renseigner : l'arrêt n'est pas réservable. */
-  fare: number;
-  points: {
-    name: string;
-    /** Vide : le tarif de l'arrêt. */
-    fare: number | null;
-  }[];
 }
 
 /** Vue admin_wave_alerts : argent reçu, mais réservation non validée. */

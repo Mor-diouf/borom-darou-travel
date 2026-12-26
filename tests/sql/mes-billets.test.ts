@@ -124,7 +124,7 @@ describe("lecture", () => {
       dropoff_point: null,
       paid_amount: 0,
       remaining: 8000,
-      trip: { payment_url: PAYMENT_URL, deleted: false, cities: ["Ziguinchor", "Mbour", "Dakar"] },
+      trip: { payment_url: PAYMENT_URL, deleted: false, cities: ["Ziguinchor", "Dakar"] },
     });
     await db.rpc(agent, "admin_validate", { p_booking_id: r.booking_id });
     const [apres] = await fiches(r.session);

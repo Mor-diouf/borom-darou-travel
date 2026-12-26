@@ -87,7 +87,7 @@ export function whatsappPhone(
   return s.whatsapp_phone ?? s.contact_phone;
 }
 
-/** get_public_universities() : une université et ses lignes. */
+/** get_public_universities() : une université, et les trajets de ses caravanes. */
 export interface PublicUniversity {
   /** Dans l'adresse : /universites/kolda */
   id: string;
@@ -103,7 +103,7 @@ export interface PublicUniversity {
 
 export interface PublicRoute {
   id: string;
-  /** Villes de l'aller, sans celle de l'université : ["Dakar", "Mbour"]. */
+  /** Le bout du trajet qui n'est pas l'université : ["Dakar"]. */
   cities: string[];
 }
 
@@ -115,7 +115,7 @@ export interface PublicTrip {
   university: Pick<PublicUniversity, "id" | "name" | "short_name">;
   route_id: string;
   direction: Direction;
-  /** Villes dans l'ordre du voyage, université comprise : ["Dakar", "Mbour", "Kolda"]. */
+  /** Départ et arrivée, université comprise : ["Dakar", "Kolda"]. */
   cities: string[];
   departure_at: string;
   boarding_time: string;
