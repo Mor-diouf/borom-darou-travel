@@ -83,6 +83,14 @@ export function routeOf(
 export const allStops = (d: Pick<RouteDraft, "direction" | "end" | "stops">): StopDraft[] =>
   d.direction === "to_campus" ? [d.end, ...d.stops] : [...d.stops, d.end];
 
+/** Ce qui manque à un arrêt, signalé sur sa ligne quand il est refermé ; ou null. */
+export function missing(s: StopDraft): string | null {
+  if (!s.name.trim()) return "Nom manquant";
+  if (!Number(s.fare)) return "Prix manquant";
+  if (s.points.some((p) => !p.name.trim() && Number(p.fare))) return "Lieu sans nom";
+  return null;
+}
+
 /** Changer de sens : le même trajet, à l'envers. */
 export const reversed = <T extends RouteDraft>(d: T, direction: Direction): T =>
   d.direction === direction ? d : { ...d, direction, stops: [...d.stops].reverse() };

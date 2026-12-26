@@ -271,7 +271,13 @@ function Formulaire({
             gardent leur prix si vous modifiez les arrêts.
           </Notice>
         )}
-        <RouteEditor route={d} universite={universite} verrouille={verrouille} onChange={champ} />
+        <RouteEditor
+          route={d}
+          universite={universite}
+          verrouille={verrouille}
+          erreur={erreurs.route}
+          onChange={champ}
+        />
         {erreurs.route && (
           <Notice tone="error" role="alert">
             {erreurs.route}

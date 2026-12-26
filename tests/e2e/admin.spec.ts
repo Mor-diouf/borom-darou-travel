@@ -69,8 +69,14 @@ test("créer une caravane : départ, arrivée, arrêts, lieux de montée et prix
     [2, "Mbour"],
   ] as const) {
     await page.getByRole("button", { name: "Ajouter un arrêt" }).click();
-    await page.getByRole("textbox", { name: `Arrêt ${n}`, exact: true }).fill(nom);
+    // Le nouvel arrêt est prêt à écrire, les autres se referment.
+    const champ = page.getByRole("textbox", { name: `Arrêt ${n}`, exact: true });
+    await expect(champ).toBeFocused();
+    await champ.fill(nom);
+    await expect(page.getByLabel(/^Prix, /)).toHaveCount(1);
   }
+  await expect(page.getByRole("button", { name: /^Dakar.*2 lieux de montée.*dès/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Kaolack.*Prix manquant/ })).toBeVisible();
   await page.getByRole("button", { name: "Monter l'arrêt 2" }).click();
   await page.getByLabel("Prix, arrêt 1").fill("8500");
   const jour = dans(240).slice(0, 10);
@@ -78,7 +84,11 @@ test("créer une caravane : départ, arrivée, arrêts, lieux de montée et prix
   await page.getByLabel("Heure du départ").fill("19:30");
   await creer.click();
   await expect(page.getByText("Kaolack : indiquez le prix.")).toBeVisible();
+  // L'arrêt à compléter s'est rouvert tout seul.
   await page.getByLabel("Prix, arrêt 2").fill("7000");
+  await page.getByRole("button", { name: "Terminé" }).click();
+  await expect(page.getByLabel(/^Prix, /)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Kaolack.*7.000.F/ })).toBeVisible();
 
   // Quitter en pleine saisie demande une confirmation.
   await page.getByRole("link", { name: "Voyages" }).filter({ visible: true }).first().click();
@@ -121,6 +131,7 @@ test("ajouter un bus au retour : le trajet est repris, à l'envers", async ({ pa
   await expect(page.getByLabel("Lieu d'arrivée")).toHaveValue("Dakar");
   await expect(page.getByLabel("Heure d'embarquement")).toHaveValue("17:30");
   // Le rendez-vous habituel de l'université est proposé.
+  await page.getByRole("button", { name: /^Ziguinchor.*1 lieu de montée/ }).click();
   await expect(page.getByLabel("Lieu de montée 1, départ")).toHaveValue("ENTRE-PAVILLON ABC");
   await page.getByLabel("Lieu de montée 1, départ").fill("Portail");
   await page.getByRole("button", { name: "Créer et publier" }).click();
@@ -141,7 +152,11 @@ test("modifier une caravane : des passagers sont inscrits, seuls les arrêts cha
   await page.goto(`/admin/voyages/${ALLER.id}/modifier`);
   await expect(page.getByLabel("Lieu de départ")).toBeDisabled();
   await expect(page.getByRole("button", { name: "Depuis Ziguinchor" })).toBeDisabled();
+  // Tout est refermé à l'ouverture ; on ouvre ce que l'on change.
+  await expect(page.getByRole("button", { name: "Terminé" })).toHaveCount(0);
+  await page.getByRole("button", { name: /^Mbour/ }).click();
   await page.getByRole("button", { name: "Supprimer l'arrêt 1" }).click();
+  await page.getByRole("button", { name: /^Dakar/ }).click();
   await page.getByLabel("Prix, départ").fill("9500");
   await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/admin/voyages/${ALLER.id}$`));
