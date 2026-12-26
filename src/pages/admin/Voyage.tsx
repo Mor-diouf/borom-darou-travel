@@ -65,7 +65,7 @@ function Details({ trip }: { trip: AdminTrip }) {
   const payable = !reglages || reglages.wave_auto || Boolean(reglages.wave_link);
   const chiffres = [
     { nom: "Reçu", montant: trip.received },
-    // Après des acomptes, ou si un tarif a changé depuis le paiement
+    // Si un tarif a changé depuis le paiement, ou pour un ancien acompte
     ...(trip.to_collect > 0 ? [{ nom: "Reste à encaisser", montant: trip.to_collect }] : []),
   ];
   return (

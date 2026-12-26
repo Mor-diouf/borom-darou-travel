@@ -24,17 +24,14 @@ export function openSession(token: string): void {
  * Réservation toute fraîche : son code (renvoyé une seule fois par la base) et de
  * quoi payer. Gardée sur l'appareil jusqu'à « J'ai noté mon code ».
  */
-export type NewBooking = Pick<
-  ReserveResult,
-  "code" | "expires_at" | "total" | "deposit_total" | "payment_url"
->;
+export type NewBooking = Pick<ReserveResult, "code" | "expires_at" | "total" | "payment_url">;
 type NewBookings = Record<string, NewBooking>;
 
 export function keepNewBooking(r: ReserveResult): void {
-  const { code, expires_at, total, deposit_total, payment_url } = r;
+  const { code, expires_at, total, payment_url } = r;
   write(KEYS.codes, {
     ...read<NewBookings>(KEYS.codes),
-    [r.booking_id]: { code, expires_at, total, deposit_total, payment_url },
+    [r.booking_id]: { code, expires_at, total, payment_url },
   } satisfies NewBookings);
 }
 

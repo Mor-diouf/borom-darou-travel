@@ -44,21 +44,13 @@ export const SECTIONS: Record<string, { title: string; text: string; fields: Set
   },
   paiement: {
     title: "Paiement et réservation",
-    text: "Lien et compte Wave, acompte, délais",
+    text: "Lien et compte Wave, délais",
     fields: [
       {
         key: "wave_link",
         label: "Mon lien de paiement Wave",
         kind: "wave",
         hint: "Un seul lien pour toutes les caravanes. Le site écrit lui-même le montant à la fin.",
-      },
-      {
-        key: "deposit_amount",
-        label: "Acompte par passager (F CFA)",
-        kind: "number",
-        min: 100,
-        max: 100_000,
-        hint: "L'étudiant choisit de payer cet acompte ou tout le tarif. Les réservations déjà faites ne changent pas.",
       },
       {
         key: "booking_expiry_hours",

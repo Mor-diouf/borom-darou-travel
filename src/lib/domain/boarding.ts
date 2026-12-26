@@ -13,7 +13,7 @@ export type TicketCheck =
       full_name: string;
       phone: string;
       boarded_at: string | null;
-      /** Ce que le passager doit encore payer, après un acompte. */
+      /** Ce que le passager doit encore payer. */
       remaining: number;
       stop: string;
       boarding_point: string;

@@ -125,17 +125,11 @@ describe("au même instant", () => {
   });
 });
 
-it("le parcours complet : réserver, choisir l'acompte, valider, retrouver son billet", async () => {
+it("le parcours complet : réserver, valider, retrouver son billet", async () => {
   const t = await createTrip();
   const num = tel();
   const r = await reserver(t, groupe(2, num, "Parcours"));
-  expect(r).toMatchObject({ total: 16000, deposit_total: expect.any(Number) });
-  const choix = await anon.rpc("passenger_choose_payment", {
-    p_session: r.session,
-    p_booking_id: r.booking_id,
-    p_deposit: true,
-  });
-  expect(choix.data).toEqual({ ok: true });
+  expect(r).toMatchObject({ total: 16000 });
   const { data: attente } = await agentA
     .from("admin_passengers")
     .select("full_name, status")
@@ -154,7 +148,7 @@ it("le parcours complet : réserver, choisir l'acompte, valider, retrouver son b
   const [b] = (billets as { bookings: MyBooking[] }).bookings;
   expect(b!.passengers.map((p) => p.status)).toEqual(["confirmed", "confirmed"]);
   for (const p of b!.passengers) {
-    expect(p.paid_amount).toBe(p.deposit);
-    expect(p.remaining).toBe(p.price - p.deposit);
+    expect(p.paid_amount).toBe(p.price);
+    expect(p.remaining).toBe(0);
   }
 });

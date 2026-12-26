@@ -1,11 +1,16 @@
-/**
- * Montants. Pour réserver, chaque passager paie son tarif entier ou un acompte ;
- * dans ce cas, le reste se paie à l'organisateur le jour du départ.
- */
+/** Montants. Pour réserver, chaque passager paie son tarif entier. */
 
 /**
- * Reste à payer, jamais négatif : après un acompte, ou si le tarif a augmenté
- * depuis le paiement (arrêt corrigé, transfert).
+ * Ce qu'un passager doit payer pour réserver : son tarif. Les réservations faites
+ * avec un acompte, avant sa suppression, gardent le montant annoncé.
+ */
+export function amountDue(p: { price: number; deposit: number }, payDeposit: boolean): number {
+  return payDeposit ? p.deposit : p.price;
+}
+
+/**
+ * Reste à payer, jamais négatif : quand le tarif a augmenté depuis le paiement
+ * (arrêt corrigé, transfert), ou pour un ancien acompte.
  */
 export function remainingToPay(p: { price: number; paid: number }): number {
   return Math.max(0, p.price - p.paid);

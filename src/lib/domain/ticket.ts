@@ -40,7 +40,7 @@ export function ticketFacts(t: TicketData): { label: string; value: string; wide
   ];
 }
 
-/** Après un acompte, ou si le tarif a changé depuis (autre arrêt, autre bus). */
+/** Il reste à payer si le tarif a changé depuis (autre arrêt, autre bus), ou pour un ancien acompte. */
 export function ticketBalance(t: TicketData): string {
   return t.remaining > 0
     ? `Reste à payer à l'organisateur le jour du départ : ${formatMoneyShort(t.remaining)}`

@@ -25,7 +25,11 @@ const fiche = (ref: string) =>
 
 describe("réglages", () => {
   it("mêmes champs et mêmes valeurs par défaut que le site", async () => {
-    expect(await db.rpc(ANON, "get_public_settings")).toEqual(DEFAULT_SETTINGS);
+    // deposit_amount : ancien réglage de l'acompte, que le site n'utilise plus.
+    expect(await db.rpc(ANON, "get_public_settings")).toEqual({
+      ...DEFAULT_SETTINGS,
+      deposit_amount: 1500,
+    });
   });
 });
 

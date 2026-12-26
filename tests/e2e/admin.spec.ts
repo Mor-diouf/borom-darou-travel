@@ -9,19 +9,13 @@ test("connexion, puis validation d'une réservation", async ({ page }) => {
   const { faux } = await fauxAdmin(page);
   await connecter(page);
   await expect(page.getByText("Cette référence figure déjà")).toBeVisible();
-  // L'étudiant a choisi l'acompte, mais tout le tarif est arrivé.
-  await expect(page.getByRole("button", { name: "Acompte 1 500 F" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await page.getByRole("button", { name: "Tout 8 500 F" }).click();
+  await expect(page.getByText(/acompte/i)).toHaveCount(0);
   await page.getByRole("button", { name: "Valider", exact: true }).click();
   await expect(page.getByText(`${NOM} : billet envoyé`)).toBeVisible();
   await expect(page.getByText("Tout est à jour.")).toBeVisible();
   expect(faux.appels.find(([f]) => f === "admin_validate")![1]).toEqual({
     p_booking_id: "b1",
     p_passenger_ids: null,
-    p_deposit: false,
   });
 });
 
@@ -39,12 +33,11 @@ test("un seul lien Wave, dans les réglages", async ({ page }) => {
   await expect(page.getByText("Collez votre lien Wave.")).toBeVisible();
   // Collé avec un montant : il est retiré.
   await champ.fill(`${LIEN}?amount=8000`);
-  await page.getByLabel("Acompte par passager").fill("2000");
+  await expect(page.getByLabel(/acompte/i)).toHaveCount(0);
   await page.getByRole("button", { name: "Enregistrer" }).click();
   await expect(page.getByText("Réglages enregistrés")).toBeVisible();
   expect(faux.appels.find(([f]) => f === "admin_update_settings")![1].p_payload).toMatchObject({
     wave_link: LIEN,
-    deposit_amount: 2000,
   });
   await expect(page.getByRole("link", { name: "Essayer mon lien avec 100 F" })).toHaveAttribute(
     "href",

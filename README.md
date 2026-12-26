@@ -1,10 +1,10 @@
 # BROM DAROU TRAVEL / CARAVANE ETUDIANTES
 
-Réservation de places dans les **caravanes étudiantes**, par université (Ziguinchor et Kolda ; Bambey et Thiès à venir) : trajets aller et retour, paiement par Wave (en entier ou par acompte), billets QR, et un espace pour l'organisateur. Un seul code pour le **site** et l'**application Android**.
+Réservation de places dans les **caravanes étudiantes**, par université (Ziguinchor, Kolda, Bambey et Thiès) : trajets aller et retour, paiement par Wave, billets QR, et un espace pour l'organisateur. Un seul code pour le **site** et l'**application Android**.
 
 **React 19 · Vite · TypeScript · Tailwind CSS · Supabase · Capacitor.** Il n'y a pas de serveur à nous : le site appelle directement les fonctions SQL de Supabase, qui font tous les contrôles. Seuls le paiement (Wave) et l'envoi des notifications passent par de petites fonctions en ligne.
 
-> **Avancement : phases 1 à 6 sur 7 terminées, [V2](docs/ARCHITECTURE.md#v2--caravanes-par-université) comprise** (universités, lignes, acompte ou paiement complet, Wave automatique, notifications, scan des billets). Suite dans [ARCHITECTURE, V1.14](docs/ARCHITECTURE.md#v114-phases).
+> **Avancement : phases 1 à 6 sur 7 terminées, [V2](docs/ARCHITECTURE.md#v2--caravanes-par-université) comprise** (universités, trajets libres, Wave automatique, notifications, scan des billets). Suite dans [ARCHITECTURE, V1.14](docs/ARCHITECTURE.md#v114-phases).
 
 | Document                                       | Contenu                                                       |
 | ---------------------------------------------- | ------------------------------------------------------------- |

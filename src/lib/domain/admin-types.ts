@@ -73,7 +73,7 @@ export interface AdminTrip {
   free_seats: number;
   /** Montants reçus, moins les remboursements. */
   received: number;
-  /** Reste à encaisser le jour du départ, après les acomptes. */
+  /** Reste à encaisser le jour du départ, si un tarif a changé depuis le paiement. */
   to_collect: number;
 }
 
@@ -87,7 +87,7 @@ export interface AdminPassenger {
   status: StatusCode;
   expires_at: string;
   price: number;
-  /** Acompte de ce passager, jamais plus que son tarif. */
+  /** Montant de l'ancien acompte, jamais plus que le tarif. */
   deposit: number;
   paid_amount: number;
   remaining: number;
@@ -115,7 +115,7 @@ export interface AdminPassenger {
   booker_phone: string;
   payer_phone: string | null;
   payment_reference: string | null;
-  /** L'étudiant a choisi de payer l'acompte seulement. */
+  /** Ancienne réservation faite avec un acompte (supprimé par la migration 0024). */
   pay_deposit: boolean;
   /** Payé et confirmé par Wave : numéro de la transaction. */
   wave_transaction: string | null;

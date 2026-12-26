@@ -71,7 +71,7 @@ it("à valider : une carte par réservation, la plus urgente d'abord", () => {
       booking_id: "b2",
       expires_at: "2027-01-01T13:00:00Z",
       payer_phone: "780000000",
-      pay_deposit: true, // seul l'acompte est attendu
+      pay_deposit: true, // ancien acompte : lui seul est attendu
     }),
     passager({ full_name: "Fatou" }),
   ]);

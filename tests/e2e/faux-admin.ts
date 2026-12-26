@@ -34,7 +34,7 @@ export const PASSAGER = {
   expires_at: dans(3),
   price: 8500,
   deposit: 1500,
-  pay_deposit: true,
+  pay_deposit: false,
   paid_amount: 0,
   remaining: 8500,
   refunded: 0,

@@ -225,7 +225,7 @@ function Reponse({ billet, children }: { billet: TicketCheck; children: React.Re
         {text && <p className="leading-snug">{text}</p>}
         {billet.result === "valid" && billet.remaining > 0 && (
           <Notice tone="orange" title={`Reste à encaisser : ${formatMoneyShort(billet.remaining)}`}>
-            Un acompte seulement a été payé.
+            Le tarif n'a pas été payé en entier.
           </Notice>
         )}
         <div className="space-y-2">{children}</div>

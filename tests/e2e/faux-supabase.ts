@@ -297,7 +297,6 @@ export async function fauxSupabase(page: Page): Promise<Faux> {
           session: "jeton-de-test",
           expires_at: dans(4 * HEURE),
           total: passengers.reduce((n, x) => n + x.fare, 0),
-          deposit_total: 1500 * passengers.length,
           payment_url: faux.auto ? null : LIEN,
         };
       },
@@ -310,10 +309,6 @@ export async function fauxSupabase(page: Page): Promise<Faux> {
           ? { ok: false, code: "BDT_SESSION_EXPIRED", details: null }
           : { ok: true, bookings: faux.bookings },
       passenger_update_payment_info: () => ({ ok: true }),
-      passenger_choose_payment: () => {
-        faux.bookings = faux.bookings.map((b) => ({ ...b, pay_deposit: p.p_deposit }));
-        return { ok: true };
-      },
       passenger_cancel: () => {
         faux.bookings = [fiche("cancelled", ["Awa Diop"])];
         return { ok: true };

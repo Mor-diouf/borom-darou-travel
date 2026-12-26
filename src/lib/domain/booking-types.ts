@@ -21,8 +21,6 @@ export interface ReserveResult {
   expires_at: string;
   /** Tarif entier pour tout le groupe. */
   total: number;
-  /** Acompte pour tout le groupe ; égal au total si les tarifs ne le dépassent pas. */
-  deposit_total: number;
   /** Lien Wave, sans montant ; vide si le paiement est automatique. */
   payment_url: string | null;
 }
@@ -35,7 +33,7 @@ export interface MyBooking {
   created_at: string;
   payer_phone: string | null;
   payment_reference: string | null;
-  /** Choix de l'étudiant : payer l'acompte seulement, ou tout le tarif. */
+  /** Ancienne réservation faite avec un acompte (supprimé par la migration 0024). */
   pay_deposit: boolean;
   /** Argent reçu par Wave, mais l'organisateur doit régler un détail : ne plus payer. */
   payment_in_review: boolean;
@@ -49,7 +47,7 @@ export interface MyPassenger {
   status: StatusCode;
   expires_at: string;
   price: number;
-  /** Acompte de ce passager, jamais plus que son tarif. */
+  /** Montant de l'ancien acompte, jamais plus que le tarif. */
   deposit: number;
   paid_amount: number;
   remaining: number;

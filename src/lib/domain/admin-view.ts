@@ -1,5 +1,6 @@
 /** Calculs des pages de l'administration : regrouper, trier, nommer. */
 import type { AdminPassenger, AdminTrip } from "./admin-types";
+import { amountDue } from "./amounts";
 import { errorMessage } from "./errors";
 import { HOUR_MS } from "./time";
 
@@ -27,7 +28,7 @@ export function toValidate(rows: AdminPassenger[]): ToValidate[] {
         booker_name: p.booker_name,
         payer: p.payer_phone ?? p.booker_phone,
         passengers,
-        amount: passengers.reduce((n, x) => n + (x.pay_deposit ? x.deposit : x.price), 0),
+        amount: passengers.reduce((n, x) => n + amountDue(x, x.pay_deposit), 0),
         until: new Date(Math.min(...passengers.map((x) => new Date(x.expires_at).getTime()))),
       };
     })

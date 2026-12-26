@@ -11,7 +11,6 @@ import { CANCELLATION_FEE } from "./conditions";
 type Reglages = Pick<
   PublicSettings,
   | "wave_auto"
-  | "deposit_amount"
   | "booking_expiry_hours"
   | "max_seats_per_booker"
   | "gathering_hours"
@@ -31,7 +30,7 @@ export function guideSteps(s: Reglages): { title: string; text: string }[] {
     },
     {
       title: "Payez avec Wave",
-      text: `Vos places sont bloquées dès l'appui sur « Réserver et payer ». Choisissez de payer **tout le tarif** ou **un acompte de ${formatMoney(s.deposit_amount)}** par passager, puis payez avec Wave dans les **${holdLabel(s)}**. Le montant est déjà écrit dans Wave. Notez bien le code affiché : il ouvre « Mes billets ».`,
+      text: `Vos places sont bloquées dès l'appui sur « Réserver et payer ». Payez avec Wave dans les **${holdLabel(s)}**. Le montant est déjà écrit dans Wave. Notez bien le code affiché : il ouvre « Mes billets ».`,
     },
     {
       title: "Recevez votre billet",
@@ -41,7 +40,7 @@ export function guideSteps(s: Reglages): { title: string; text: string }[] {
     },
     {
       title: "Voyagez",
-      text: `Le jour du départ, arrivez **${s.gathering_hours} heures avant** et présentez votre billet. Si vous avez payé un acompte, réglez le reste à l'organisateur : le montant est écrit sur votre billet.`,
+      text: `Le jour du départ, arrivez **${s.gathering_hours} heures avant** et présentez votre billet.`,
     },
   ];
 }
@@ -50,7 +49,8 @@ export function guideQuestions(s: Reglages): { question: string; answer: string 
   return [
     {
       question: "Combien dois-je payer ?",
-      answer: `Au choix : le tarif complet de votre arrêt, ou un acompte de ${formatMoney(s.deposit_amount)} par passager. Avec un acompte, vous payez le reste à l'organisateur le jour du départ.`,
+      answer:
+        "Le tarif de votre arrêt, pour chaque passager inscrit. Le total est affiché avant de réserver, et il n'y a rien d'autre à payer le jour du départ.",
     },
     {
       question: "Wave ne s'est pas ouvert, que faire ?",

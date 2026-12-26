@@ -110,7 +110,6 @@ describe("fonctions", () => {
       "public.get_public_trips",
       "public.get_public_universities",
       "public.passenger_cancel",
-      "public.passenger_choose_payment",
       "public.passenger_get_bookings",
       "public.passenger_login",
       "public.passenger_logout",

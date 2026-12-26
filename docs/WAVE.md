@@ -1,6 +1,6 @@
 # Relier le compte Wave
 
-Une fois le compte relié, l'étudiant paie le montant exact dans Wave (tout, ou l'acompte), Wave prévient le site, et **les billets partent tout seuls**. Vous n'avez plus rien à vérifier, sauf les cas particuliers (voir plus bas).
+Une fois le compte relié, l'étudiant paie le montant exact dans Wave, Wave prévient le site, et **les billets partent tout seuls**. Vous n'avez plus rien à vérifier, sauf les cas particuliers (voir plus bas).
 
 Tant que le compte n'est pas relié, le site fonctionne en **validation manuelle** : les étudiants paient avec votre lien Wave, et vous appuyez sur « Valider ».
 
@@ -9,9 +9,9 @@ Tant que le compte n'est pas relié, le site fonctionne en **validation manuelle
 1. **Réglages → Paiement et réservation → « Mon lien de paiement Wave »** : coller votre lien marchand, par exemple `https://pay.wave.com/m/M_sn_XXXX/c/sn/`. Un seul lien sert pour toutes les caravanes.
 2. Appuyer sur **« Essayer mon lien avec 100 F »** depuis un téléphone où Wave est installé : 100 F doivent déjà être écrits. Inutile de payer.
 
-Le site ajoute lui-même le montant à la fin du lien : `?amount=8000` pour un tarif de 8 000 F, `?amount=1500` pour un acompte, `?amount=17000` pour deux passagers à 8 500 F.
+Le site ajoute lui-même le montant à la fin du lien : `?amount=8000` pour un tarif de 8 000 F, `?amount=17000` pour deux passagers à 8 500 F.
 
-**À vérifier à chaque validation** : le montant reçu dans Wave. L'étudiant peut changer le montant avant de payer, et le lien ne dit pas au site qui a payé. Sur la fiche, choisir « Acompte » ou « Tout » selon ce que vous avez reçu.
+**À vérifier à chaque validation** : le montant reçu dans Wave. L'étudiant peut changer le montant avant de payer, et le lien ne dit pas au site qui a payé. S'il manque de l'argent, demander le complément à l'étudiant avant de valider.
 
 La suite de ce guide explique comment ne plus rien vérifier à la main.
 
