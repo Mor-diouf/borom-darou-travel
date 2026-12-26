@@ -6,6 +6,13 @@ import { z } from "zod";
  * Le site, lui, lit src/lib/env.ts.
  */
 
+/**
+ * La vraie base, avec les vraies réservations, depuis le 25 décembre 2026. Les tests
+ * créent et effacent des voyages : ils refusent de tourner dessus. Ce n'est pas un
+ * secret : cet identifiant est visible dans le site.
+ */
+export const VRAIE_BASE = "xwdyqrbydqqprsewmmfu";
+
 const urlHttp = z
   .string({ error: "obligatoire" })
   .trim()
@@ -50,7 +57,10 @@ export const testEnvSchema = publicEnvSchema.extend({
   SUPABASE_TEST_PROJECT_REF: z
     .string({ error: "obligatoire" })
     .trim()
-    .regex(/^[a-z0-9]{20}$/, { error: "doit être l'identifiant à 20 lettres du projet de test" }),
+    .regex(/^[a-z0-9]{20}$/, { error: "doit être l'identifiant à 20 lettres du projet de test" })
+    .refine((v) => v !== VRAIE_BASE, {
+      error: "c'est la vraie base ! Créer un autre projet pour les tests (docs/SUPABASE.md)",
+    }),
 });
 
 /** Renvoie les valeurs validées, ou la liste des problèmes en français. */

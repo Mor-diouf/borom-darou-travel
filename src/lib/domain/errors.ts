@@ -57,15 +57,16 @@ export const ERROR_MESSAGES = {
   BDT_PAYMENT_LINK_REQUIRED:
     "Il faut un moyen de payer : ajoutez votre lien Wave dans « Réglages → Paiement et réservation ».",
   BDT_FARES_MISSING:
-    "Cette ligne n'a pas encore de tarif. Renseignez-le dans « Arrêts et tarifs » avant de publier.",
+    "Cette caravane n'a pas encore de prix. Ajoutez-les avec « Modifier » avant de publier.",
   BDT_ROUTE_EXISTS: "Cette université a déjà une ligne par ces villes.",
   BDT_ROUTE_IN_USE: "Cette ligne a déjà servi à une caravane : elle ne peut pas être supprimée.",
   BDT_CAPACITY_TOO_SMALL: "Capacité insuffisante : plus de places sont déjà occupées.",
-  BDT_BUS_ALREADY_SCHEDULED: "Ce bus est déjà programmé à cette heure sur cette ligne.",
+  BDT_BUS_ALREADY_SCHEDULED: "Ce bus est déjà programmé à cette heure sur ce trajet.",
   BDT_STOP_IN_USE:
     "Cet arrêt est utilisé par des passagers : il ne peut pas être renommé ni supprimé.",
   BDT_POINT_IN_USE: "Ce point est utilisé par des passagers : désactivez-le plutôt.",
-  BDT_ORIGIN_LOCKED: "La ligne et le sens ne peuvent plus changer : des passagers sont inscrits.",
+  BDT_ORIGIN_LOCKED:
+    "Des passagers sont inscrits : le départ, l'arrivée et le sens ne peuvent plus changer.",
 
   // Validation et embarquement (administration)
   BDT_NOT_VALIDABLE: "Cette réservation est annulée ou refusée : elle ne peut plus être validée.",

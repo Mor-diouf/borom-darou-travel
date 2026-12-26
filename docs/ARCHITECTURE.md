@@ -8,38 +8,39 @@
 
 # V2 — Caravanes par université
 
-Décidée le 25 décembre 2026. Elle remplace, dans la v1 ci-dessous, tout ce qui concerne le **lien de paiement par caravane**, les **deux villes de départ**, le **modèle d'itinéraire** et le **numéro de place**. L'acompte devient un choix de l'étudiant. Le reste de la v1 (sécurité, session, journal, notifications, application Android) est inchangé.
+Décidée le 25 décembre 2026. Elle remplace, dans la v1 ci-dessous, tout ce qui concerne le **lien de paiement par caravane**, les **deux villes de départ**, le **modèle d'itinéraire** et le **numéro de place**. L'acompte a été supprimé le 26 décembre 2026 (migration 0024) : on paie le tarif entier. Le reste de la v1 (sécurité, session, journal, notifications, application Android) est inchangé.
 
 ## V2.1 L'essentiel
 
 - **Nom** : « BROM DAROU TRAVEL / CARAVANE ETUDIANTES » (`brand_name` et `brand_suffix`, modifiables dans les réglages). L'identifiant Android `sn.boromdaroutravel.app` ne change pas : c'est une clé technique.
-- **On réserve par université** : Ziguinchor (UASZ) et Kolda (UASZ/K) sont ouvertes, Bambey (UABD) et Thiès (UIDT) sont affichées « indisponibles ». L'organisateur les ouvre d'une case à cocher.
-- **Chaque université a ses lignes**, dans les deux sens : Dakar – Mbour, Saint-Louis – Louga, Louga, Touba, Thiès – Bambey.
-- **Plusieurs bus peuvent partir à la même heure** : le même nom de bus n'est refusé que pour la même ligne, le même sens et la même heure.
-- **Paiement par Wave seulement**, sans choix de place. L'étudiant choisit de **tout payer** ou de verser un **acompte** (1 500 F par passager, modifiable dans les réglages) ; le reste se paie à l'organisateur le jour du départ.
+- **On réserve par université** : Ziguinchor (UASZ), Kolda (UASZ/K), Bambey (UABD) et Thiès (UIDT), ouvertes toutes les quatre. L'organisateur ouvre ou ferme chacune d'une case à cocher ; fermée, elle est affichée « indisponible ».
+- **L'organisateur définit le trajet en créant la caravane** (migration 0023) : lieu de départ, lieu d'arrivée (l'un des deux est l'université), arrêts entre les deux, et pour chacun ses lieux de montée et son prix. Rien n'est écrit d'avance.
+- **Plusieurs bus peuvent partir à la même heure** : le même nom de bus n'est refusé que pour la même trajet, le même sens et la même heure.
+- **Paiement par Wave seulement**, sans choix de place, et toujours le **tarif entier**. Il n'y a plus d'acompte.
 - **Un seul lien Wave pour tout le site**, dans les réglages. Le site écrit le montant à la fin : `…?amount=8000`.
 - **Validation** : Wave confirme et le billet part tout seul. Tant que le compte Wave Business n'est pas relié, l'organisateur valide à la main.
-- **Arrêts, tarifs et points d'embarquement se modifient par ligne**, pas par caravane : un seul enregistrement met à jour toutes les caravanes à venir, dans les deux sens.
+- **Arrêts, prix et lieux de montée se modifient par caravane** (« Modifier »). « Ajouter un bus » reprend le trajet d'une autre caravane, et « Depuis… » le retourne.
 
 ## V2.2 Base (migrations 0016 à 0020)
 
 | Table | Contenu |
 |---|---|
 | `universities` | nom, sigle, ville, `is_open`, lieux de rendez-vous au retour (`campus_points`) |
-| `routes` | une ligne : villes, heures d'embarquement habituelles, et `stops` en JSON, dans l'ordre de l'aller : `[{ name, fare, points: [{ name, fare }] }]` |
+| `routes` | le nom d'un trajet, créé tout seul : l'université et l'autre bout (`cities = {Dakar}`). Réunit les bus d'un même trajet |
 | `trips` | `route_id` et `direction` (`to_campus` / `from_campus`) remplacent `origin` |
 | `boarding_points` | `fare` facultatif : vide, c'est le tarif de l'arrêt |
-| `passengers` | `dropoff_point_id` : au retour, le lieu précis où l'on descend. `price` est le tarif, `deposit_amount` l'acompte possible, jamais plus que le tarif |
-| `bookings` | `pay_deposit` : le choix de l'étudiant, acompte ou tout, pour toute la réservation |
-| `public_settings` | `wave_auto`, `wave_link` (le lien unique, `https://pay.wave.com/…`), `deposit_amount` |
+| `passengers` | `dropoff_point_id` : au retour, le lieu précis où l'on descend. `price` est le tarif, `deposit_amount` l'ancien acompte |
+| `bookings` | `pay_deposit` : vrai seulement pour les anciennes réservations faites avec un acompte |
+| `public_settings` | `wave_auto`, `wave_link` (le lien unique, `https://pay.wave.com/…`) ; `deposit_amount` ne se règle plus sur le site |
 | `wave_payments` | une ligne par page de paiement demandée à Wave, pour l'acompte (`deposit`) ou pour tout ; `problem` si le billet n'a pas pu être émis |
 
 Supprimés : `route_templates` et ses deux tables, `trips.payment_url`, `seat_no`, `payment_method`, les numéros Orange Money et Mixx. La migration 0017 reprend dans les réglages le lien Wave le plus utilisé par les caravanes.
 
-**De la ligne au voyage.** `private.apply_route` recopie la ligne dans le voyage, à sa création puis à chaque modification de la ligne. Les arrêts et les points sont retrouvés par leur nom :
+**Le trajet d'un voyage.** `private.apply_trip_route` écrit les arrêts envoyés par le formulaire, dans l'ordre du voyage. Les arrêts et les points sont retrouvés par leur nom ; `was` donne l'ancien nom de ce qui a été renommé :
 
-- aller : l'ordre de la ligne ; on **monte** à un point de l'arrêt, on descend à l'université ;
-- retour : l'ordre inversé ; on monte au rendez-vous de l'université, on **descend** à un point de l'arrêt ;
+- aller : le départ, puis les arrêts ; on **monte** à un point de l'arrêt, on descend à l'université ;
+- retour : les arrêts, puis l'arrivée ; on monte au rendez-vous de l'université (`campus_points`), on **descend** à un point de l'arrêt ;
+- dès qu'un passager est inscrit, l'université, le sens et les deux bouts ne changent plus ;
 - un arrêt à 0 F n'est pas proposé aux étudiants ; une caravane sans aucun tarif ne peut pas être publiée ;
 - un arrêt ou un point supprimé qui figure sur un billet reste sur ce billet, mais n'est plus proposé ;
 - les réservations existantes gardent leur prix.
@@ -50,12 +51,12 @@ Supprimés : `route_templates` et ses deux tables, `trips.payment_url`, `seat_no
 |---|---|---|
 | Page de paiement | créée au montant exact | lien des réglages, montant déjà écrit (`?amount=`) |
 | Places gardées | 30 min, prolongées tant que la page est payable, au plus 1 h après la réservation | `booking_expiry_hours` (4 h) |
-| Validation | par Wave | par l'organisateur, qui indique « Acompte » ou « Tout » |
+| Validation | par Wave | par l'organisateur |
 | Lien Wave des réglages | inutile | obligatoire pour publier une caravane |
 
-**Acompte ou tout.** Le choix se fait sur la page de paiement et peut changer tant que la réservation est en attente (`passenger_choose_payment`). `private.amount_due` est le seul endroit qui calcule le montant dû. Les montants sont copiés à la réservation : changer l'acompte dans les réglages ne touche pas les réservations déjà faites. Un billet payé par acompte porte le **reste à payer le jour du départ**, comme les listes de l'organisateur.
+**Toujours le tarif entier.** `private.amount_due` est le seul endroit qui calcule le montant dû. Les réservations faites avec un acompte avant la migration 0024 (`pay_deposit`) gardent le montant annoncé et leur **reste à payer le jour du départ** : les colonnes `pay_deposit`, `deposit` et `deposit_amount` ne servent plus qu'à elles. Un reste à payer apparaît aussi quand le tarif augmente après le paiement (arrêt corrigé, changement de bus).
 
-**Limite du lien manuel.** Le montant est proposé par le lien, mais l'étudiant peut le changer, et Wave ne dit pas au site qui a payé. L'organisateur compare donc le montant reçu dans Wave avant de valider (`admin_validate(…, p_deposit)` note ce qu'il a vraiment reçu). Seul le compte Wave Business relié supprime cette vérification.
+**Limite du lien manuel.** Le montant est proposé par le lien, mais l'étudiant peut le changer, et Wave ne dit pas au site qui a payé. L'organisateur compare donc le montant reçu dans Wave avant de valider. Seul le compte Wave Business relié supprime cette vérification.
 
 ```
 « Payer avec Wave » ─► wave-checkout (payer) ─► system_wave_prepare ─► API Wave ─► page de paiement
@@ -82,12 +83,12 @@ Règles à ne pas casser :
 | `/` | les universités |
 | `/universites/:id?sens=aller\|retour` | départs par ligne, dans un sens |
 | `/voyages/:id`, `/reserver/:id` | arrêts, points et tarifs ; un passager choisit son arrêt puis son point |
-| `/paiement/:id` | choix « Tout payer » ou « Payer un acompte », paiement, code de réservation ; `?retour=ok\|echec` au retour de Wave |
+| `/paiement/:id` | montant et paiement, code de réservation ; `?retour=ok\|echec` au retour de Wave |
 | `/paiement/merci` | retour de Wave quand la réservation vient de l'application Android |
 | `/admin` | en automatique : paiements à régler et réservations pas encore payées ; en manuel : paiements à vérifier |
 | `/admin/voyages` | caravanes rangées par université, corbeille |
-| `/admin/lignes?ligne=…` | « Arrêts et tarifs » : lignes, arrêts, points, prix, ouverture d'une université |
-| `/admin/reglages/paiement` | lien Wave et son essai à 100 F, acompte, délais ; relier le compte Wave, tester la connexion |
+| `/admin/universites` | ouvrir ou fermer une université, rendez-vous proposés au retour |
+| `/admin/reglages/paiement` | lien Wave et son essai à 100 F, délais ; relier le compte Wave, tester la connexion |
 
 Après une réservation, l'étudiant arrive sur `/paiement/:id` au lieu d'être envoyé directement chez Wave : son **code de réservation** s'affiche là, une seule fois.
 
@@ -96,20 +97,19 @@ Après une réservation, l'étudiant arrive sur `/paiement/:id` au lieu d'être 
 | Fichier | Contenu |
 |---|---|
 | `sql/wave` | du clic au billet avec un faux Wave : signature, double message, montant différent, paiement tardif, bus rempli, annulation |
-| `sql/reserver`, `sql/mes-billets`, `sql/valider` | acompte ou tout : montant dû, changement de choix, reste à payer, lien Wave jamais public |
-| `sql/voyages`, `sql/lecture-publique` | lignes, points, tarifs par point, inversion au retour, même heure sur deux lignes |
+| `sql/reserver`, `sql/mes-billets`, `sql/valider` | montant dû, reste à payer, lien Wave jamais public |
+| `sql/voyages`, `sql/lecture-publique` | trajet écrit par caravane, points, tarifs par point, arrêts renommés ou retirés, même heure sur deux trajets |
 | `unit/admin`, `unit/wizard`, `unit/deadlines` | formulaire d'une ligne, tarif d'un passager, durée de garde |
-| `e2e/accueil`, `e2e/reserver`, `e2e/admin` | choix de l'université, paiement automatique et manuel, montant écrit dans le lien, acompte ou tout, « Arrêts et tarifs », liaison du compte Wave |
+| `e2e/accueil`, `e2e/reserver`, `e2e/admin` | choix de l'université, paiement automatique et manuel, montant écrit dans le lien, trajet écrit en créant la caravane, liaison du compte Wave |
 
 ## V2.6 À confirmer avec l'organisateur
 
 | # | Question | En attendant |
 |---|---|---|
-| 1 | Tarifs des neuf nouvelles lignes | 0 F : à renseigner avant de publier |
+| 1 | ~~Tarifs des neuf nouvelles lignes~~ | réglé : l'organisateur écrit le trajet et les prix de chaque caravane |
 | 2 | Annulation définitive après paiement | 1 500 F retenus par personne, comme dans la première version (`CANCELLATION_FEE`) |
 | 3 | Rendez-vous au retour, à Kolda | « Université de Kolda » |
 | 4 | Sigle de l'université de Bambey | « UABD », comme demandé |
-| 5 | Reste à payer après un acompte | payé à l'organisateur le jour du départ, hors du site |
 
 ---
 
@@ -302,7 +302,10 @@ Les 15 anciennes migrations décrivaient surtout ce que l'on supprimait. Elles o
 --- phase 6 ---
 0021_notifications      signal booking:<id>, pg_cron, pg_net, clés d'envoi, code par WhatsApp
 --- phase 7 ---
-0022_import             reprise des anciennes données
+0022_sauvegarde         admin_backup (Réglages → Sauvegarde) et restauration
+0023_trajet_libre       trajet défini par caravane, fin des lignes toutes faites
+0024_sans_acompte       plus de choix de l'acompte, on paie le tarif entier
+0025_import             reprise des anciennes données, si besoin
 ```
 
 Le vrai nom d'un fichier commence par une date (`20261224100003_voyages.sql`) : Supabase les applique dans cet ordre.
@@ -593,7 +596,7 @@ Aucun message ne contient de nom, de téléphone ni de code : une notification s
 | `bdt-expirations` : un message par réservation expirée, une seule fois | `pg_cron`, SQL seul | chaque minute |
 | `bdt-envois` : réveille la fonction **seulement si** la file n'est pas vide | `pg_cron` et `pg_net` | chaque minute, 3 essais |
 | `bdt-menage` : compteurs, sessions expirées, vieux messages | `pg_cron`, SQL seul | chaque nuit à 3 h 15 |
-| Garder Supabase actif (phase 7) | GitHub Actions, une lecture de `get_public_settings` | une fois par jour |
+| Vérifier que la base, les notifications et le site répondent ; garder Supabase actif | GitHub Actions (`veille.yml`) | une fois par jour |
 
 Si `pg_cron` s'arrête, les places se libèrent quand même : seul le message d'expiration serait en retard.
 
@@ -639,11 +642,12 @@ La tâche quotidienne passe chez **GitHub Actions** car le site Vercel n'a plus 
 | Base, dans chaque voyage | lien de paiement (Wave), saisi par l'organisateur |
 | Vault (lu par la base) | sel de limitation de débit, adresse de la fonction « notifications » et ses clés d'envoi (créées toutes seules) |
 | Secrets Supabase (Edge Functions) | `WAVE_API_KEY`, `WAVE_WEBHOOK_SECRET`, `SITE_URL` ; facultatifs : `WA_TOKEN`, `WA_PHONE_ID`, `WA_VERSION`, `WA_CODE_TEMPLATE`, `WA_VALIDATION_TEMPLATE`, `WA_LANGUAGE` ; en phase 7 : `FIREBASE_SERVICE_ACCOUNT` |
-| `.env.local` (ordinateur, projet de test) | les variables publiques seulement |
+| `.env.local` (ordinateur) | les variables publiques seulement |
 | `.env.test` (ordinateur, projet de test) | les variables publiques + clé `service_role` de **test** + `SUPABASE_TEST_PROJECT_REF` |
 
 - **Vercel** : site statique, `vercel.json` réécrit les routes vers `index.html` et redirige les anciens liens. La région `cdg1` n'a plus d'effet, puisqu'aucun code ne s'exécute chez Vercel. **Vercel Pro reste obligatoire** pour un usage commercial.
-- **Supabase** : `eu-west-3` (Paris) pour la production. Le projet de **test** est en `eu-west-1` (Irlande) : sans conséquence. Le plan gratuit met le projet en pause après 7 jours d'inactivité ; **Pro recommandé** en production.
+- **Supabase** : la base `boromdaroutravel` (`eu-west-1`, Irlande) servait aux essais. Elle est **la vraie base depuis le 25 décembre 2026**, sur décision de l'organisateur ; ce choix remplace les « deux projets » du §14.1 bis. Une base de tests se crée seulement si besoin. Garde-fou : `VRAIE_BASE` dans `env-schema.ts`, que les tests en ligne et les voyages de démonstration refusent. Le plan gratuit met le projet en pause après 7 jours d'inactivité ; **Pro recommandé**.
+- **Sauvegardes** : le plan gratuit n'en fait pas, et la ligne de commande demande un accès que l'organisateur n'a pas toujours. Le responsable télécharge donc lui-même un fichier (`admin_backup`, noté au journal). `private.restore_backup` remet ce qui manque sans écraser le reste. Mode d'emploi : `docs/SAUVEGARDES.md`.
 - **Play Store** : 25 $ une fois, compte au nom de l'organisateur.
 
 ## V1.12 Tests
@@ -752,7 +756,7 @@ Arrêt à la fin de chaque phase : résumé, points à vérifier, commandes à l
 | 4. Pages publiques | accueil et contact de l'organisateur, voyage, réservation et paiement Wave, Mes billets, information, conditions, guide. Présentation refaite (`DESIGN.md` §6) |
 | 5. Admin | **terminée.** même présentation que les pages étudiant ; connexion, À valider (en attente et expirées), voyages, passagers, réglages, journal, export |
 | 6. Notifications et scan | **terminée pour le site.** Signal en direct, notifications de l'équipe et des étudiants, expiration, WhatsApp, code perdu, scan, billet en image, site lisible sans réseau |
-| 7. Livraison | APK signé avec ses notifications (Firebase) et l'enregistrement du billet, Vercel, import, sauvegardes, maintien en activité |
+| 7. Livraison | APK signé avec ses notifications (Firebase) et l'enregistrement du billet, Vercel, import, sauvegardes, maintien en activité. **Fait** : mise en ligne sur Vercel, vraie base, sauvegardes, surveillance |
 
 ## V1.15 Ce qui reste valable de l'ancien plan
 
@@ -761,7 +765,7 @@ Arrêt à la fin de chaque phase : résumé, points à vérifier, commandes à l
 | §4.5 itinéraires, §4.6 voyages (sauf sièges et échéances), §12 journal, §15.1 export, §15.3 bascule | **Valable** |
 | §7.1 à 7.3 droits, RLS, Storage | **Valable**, sauf que `passenger_*` est désormais ouvert à `anon` |
 | §8.2 format et hachage du code | **Valable** ; la session par cookie est remplacée par un jeton |
-| §14.1 bis deux projets en ligne, sans Docker | **Valable** |
+| §14.1 bis deux projets en ligne, sans Docker | Remplacé par V1.11 : une vraie base, et une base de tests seulement si besoin |
 | §16 correction des bugs | **Valable** pour l'objectif ; les solutions liées aux sièges, au solde et à Next.js sont sans objet |
 | §1, 2, 3, 5, 6, 9, 10, 11, 13, 17, 18, 19 | **Remplacés** par la v1 définitive |
 

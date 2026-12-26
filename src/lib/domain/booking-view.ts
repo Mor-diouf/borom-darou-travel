@@ -3,6 +3,7 @@
  * Le statut vient de la base ; on vérifie seulement ici qu'une réservation en
  * attente n'a pas expiré depuis la dernière lecture (téléphone hors connexion).
  */
+import { amountDue } from "./amounts";
 import type { MyBooking, MyPassenger } from "./booking-types";
 import type { StatusCode } from "./status";
 import { HOUR_MS } from "./time";
@@ -31,13 +32,7 @@ export function bookingStatus(b: { passengers: Fiche[] }, now: Date): StatusCode
 
 /** Ce qu'il reste à payer pour réserver, pour tous les passagers en attente. */
 export interface PendingPayment {
-  /** Tarif entier. */
-  full: number;
-  /** Acompte ; égal à `full` quand les tarifs sont trop petits pour un acompte. */
-  deposit: number;
-  /** Ce que l'étudiant a choisi. */
-  payDeposit: boolean;
-  count: number;
+  amount: number;
   until: Date;
   /** Lien Wave, sans montant (mode manuel). */
   url: string | null;
@@ -51,10 +46,7 @@ export function pendingPayment(
   const attente = b.passengers.filter((p) => liveStatus(p, now) === "pending");
   if (attente.length === 0) return null;
   return {
-    full: attente.reduce((n, p) => n + p.price, 0),
-    deposit: attente.reduce((n, p) => n + p.deposit, 0),
-    payDeposit: b.pay_deposit,
-    count: attente.length,
+    amount: attente.reduce((n, p) => n + amountDue(p, b.pay_deposit), 0),
     until: new Date(Math.min(...attente.map((p) => new Date(p.expires_at).getTime()))),
     url: attente[0]!.trip.payment_url,
   };

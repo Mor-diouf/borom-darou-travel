@@ -110,7 +110,6 @@ describe("fonctions", () => {
       "public.get_public_trips",
       "public.get_public_universities",
       "public.passenger_cancel",
-      "public.passenger_choose_payment",
       "public.passenger_get_bookings",
       "public.passenger_login",
       "public.passenger_logout",
@@ -142,7 +141,7 @@ describe("fonctions", () => {
        from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'admin\\_%'
        order by 1`,
     );
-    expect(fonctions).toHaveLength(22);
+    expect(fonctions).toHaveLength(21);
     for (const f of fonctions) {
       const appel = `select public.${f.nom}(${f.types.map((t) => `null::${t}`).join(", ")})`;
       await expectDenied(db.as(ANON, appel));
@@ -157,8 +156,6 @@ describe("fonctions", () => {
       ["admin_create_trip", { p_payload: {} }],
       ["admin_update_trip", { p_trip_id: id, p_version: 0, p_payload: {} }],
       ["admin_set_trip_published", { p_trip_id: id, p_version: 0, p_published: true }],
-      ["admin_save_route", { p_route_id: id, p_version: 0, p_payload: {} }],
-      ["admin_delete_route", { p_route_id: id }],
       ["admin_save_university", { p_id: "kolda", p_payload: {} }],
       ["admin_delete_trip", { p_trip_id: id, p_version: 0 }],
       ["admin_restore_trip", { p_trip_id: id }],
@@ -166,6 +163,7 @@ describe("fonctions", () => {
       ["admin_record_refund", { p_passenger_id: id, p_amount: 1 }],
       ["admin_void_validation", { p_booking_id: id }],
       ["admin_update_settings", { p_payload: {} }],
+      ["admin_backup", {}],
     ];
     for (const [nom, args] of reservees) {
       await expectRefused(db.rpc(agent, nom, args), "BDT_OWNER_ONLY");

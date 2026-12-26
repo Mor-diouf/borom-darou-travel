@@ -3,6 +3,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 
+import { VRAIE_BASE } from "../../src/lib/env-schema";
+
 if (!existsSync(".env.test")) {
   throw new Error(
     "Tests de base : fichier .env.test introuvable (voir docs/SUPABASE.md, étape 4).",
@@ -14,6 +16,11 @@ const url = env.VITE_SUPABASE_URL?.trim() ?? "";
 const refAttendu = env.SUPABASE_TEST_PROJECT_REF?.trim() ?? "";
 const refUrl = /^https:\/\/([a-z0-9]{20})\.supabase\.co\/?$/.exec(url)?.[1];
 
+if (refUrl === VRAIE_BASE || refAttendu === VRAIE_BASE) {
+  throw new Error(
+    "Tests de base : .env.test désigne la VRAIE base, avec les vraies réservations. Arrêt par sécurité (docs/SUPABASE.md, « Une base pour les tests »).",
+  );
+}
 if (!refAttendu) {
   throw new Error(
     "Tests de base : SUPABASE_TEST_PROJECT_REF manquant dans .env.test. Arrêt par sécurité.",

@@ -72,7 +72,7 @@ describe("visiteur", () => {
     ]);
     expect((liste.data as PublicTrip[]).find((t) => t.id === id)?.free_seats).toBe(12);
     const f = fiche.data as PublicTripDetail;
-    expect(f.stops).toHaveLength(16);
+    expect(f.stops).toHaveLength(6);
     expect(f.boarding_points).toHaveLength(19);
   });
 });
@@ -89,7 +89,7 @@ describe("comptes connectés", () => {
   });
 });
 
-it("deux bus de même nom partent à la même heure sur deux lignes", async () => {
+it("deux bus de même nom partent à la même heure sur deux trajets", async () => {
   const depart = new Date(Date.now() + 12 * 86_400_000);
   const bus = `TEST-${randomUUID().slice(0, 8)}`;
   await createTrip({ bus, depart });

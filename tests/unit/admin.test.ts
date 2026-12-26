@@ -1,7 +1,7 @@
 /** Calculs de l'administration : files, états, formulaires, journal. */
 import { describe, expect, it } from "vitest";
 
-import type { AdminPassenger, AdminTrip, JournalEntry, Route } from "@/lib/domain/admin-types";
+import type { AdminPassenger, AdminTrip, JournalEntry } from "@/lib/domain/admin-types";
 import {
   initials,
   isUpcoming,
@@ -12,7 +12,15 @@ import {
   waveProblem,
 } from "@/lib/domain/admin-view";
 import { journalDetails, journalSubject } from "@/lib/domain/journal";
-import { routeDraft, routeError, routePayload, type RouteDraft } from "@/lib/domain/route-draft";
+import {
+  newPoint,
+  newStop,
+  reversed,
+  routeError,
+  routeOf,
+  routePayload,
+  type RouteDraft,
+} from "@/lib/domain/route-draft";
 import { SECTIONS, settingError, settingValue } from "@/lib/domain/settings-form";
 import { draftErrors, draftOf, tripPayload } from "@/lib/domain/trip-draft";
 import { listColumns, listRows } from "@/lib/export-passagers";
@@ -63,7 +71,7 @@ it("à valider : une carte par réservation, la plus urgente d'abord", () => {
       booking_id: "b2",
       expires_at: "2027-01-01T13:00:00Z",
       payer_phone: "780000000",
-      pay_deposit: true, // seul l'acompte est attendu
+      pay_deposit: true, // ancien acompte : lui seul est attendu
     }),
     passager({ full_name: "Fatou" }),
   ]);
@@ -96,25 +104,91 @@ it("un paiement Wave sans billet dit toujours quoi faire", () => {
   expect(waveProblem("BDT_STOP_CLOSED")).toMatch(/remboursez dans Wave/);
 });
 
-describe("formulaire d'une caravane", () => {
-  const saisie = draftOf(voyage());
+describe("trajet d'une caravane", () => {
+  /** Tel que la base l'enregistre, au retour : le rendez-vous, puis les arrêts. */
+  const arrets = [
+    { id: "s2", position: 2, name: "Dakar", fare: 8500 },
+    { id: "s1", position: 1, name: "Mbour", fare: 8000 },
+    { id: "s3", position: 3, name: "Retiré", fare: 0 }, // figure encore sur un billet
+  ];
+  const point = (stop_id: string | null, position: number, name: string, fare: number | null) => ({
+    id: `${stop_id}-${position}`,
+    stop_id,
+    position,
+    name,
+    fare,
+    is_active: name !== "Fermé",
+  });
+  const points = [
+    point(null, 1, "Pavillon ABC", null),
+    point("s2", 2, "Sédiment", 9000),
+    point("s2", 1, "Bountou Pikine", null),
+    point("s2", 3, "Fermé", null),
+    point("s1", 1, "Mbour", null), // ajouté par la base, faute de lieu précis
+  ];
+  const saisie = draftOf(voyage(), routeOf(arrets, points, "from_campus"));
+  const erreurs = (corriger: (d: RouteDraft) => void) => {
+    const d = structuredClone(saisie);
+    corriger(d);
+    return routeError(d, "Ziguinchor");
+  };
 
   it("lire puis renvoyer un voyage ne change rien", () => {
     expect(tripPayload(saisie)).toEqual({
       bus_label: "Bus 1",
-      route_id: "r1",
+      university_id: "ziguinchor",
       direction: "from_campus",
+      stops: [
+        { name: "Mbour", fare: 8000, was: "Mbour", points: [] },
+        {
+          name: "Dakar",
+          fare: 8500,
+          was: "Dakar",
+          points: [
+            { name: "Bountou Pikine", fare: null, was: "Bountou Pikine" },
+            { name: "Sédiment", fare: 9000, was: "Sédiment" },
+          ],
+        },
+      ],
+      campus_points: [{ name: "Pavillon ABC", was: "Pavillon ABC" }],
       departure_at: "2027-01-02T19:30:00.000Z",
       boarding_time: "17:30",
       registration_closes_at: "2027-01-02T17:30:00.000Z",
       capacity: 60,
     });
-    expect(draftErrors(saisie, NOW)).toEqual({});
+    expect(draftErrors(saisie, "Ziguinchor", NOW)).toEqual({});
+  });
+
+  it("changer de sens retourne le trajet", () => {
+    const trois = {
+      ...saisie,
+      stops: [...saisie.stops, { ...newStop(), name: "Thiès", fare: "1" }],
+    };
+    const p = routePayload(reversed(trois, "to_campus"));
+    expect(p.stops.map((x) => x.name)).toEqual(["Dakar", "Thiès", "Mbour"]);
+    expect(p).not.toHaveProperty("campus_points");
+    expect(reversed(trois, "from_campus")).toBe(trois);
+  });
+
+  it("dit ce qui manque dans le trajet, en nommant le lieu", () => {
+    expect(erreurs(() => undefined)).toBeNull();
+    expect(erreurs((d) => (d.end = newStop()))).toMatch(/lieu d'arrivée/);
+    expect(erreurs((d) => (d.stops[0]!.name = " "))).toMatch(/pas de nom/);
+    expect(erreurs((d) => (d.stops[0]!.name = "dakar"))).toMatch(/« dakar » est écrit deux fois/i);
+    expect(erreurs((d) => (d.stops[0]!.name = "Ziguinchor"))).toMatch(/deux fois/);
+    expect(erreurs((d) => (d.stops[0]!.fare = "0"))).toBe("Mbour : indiquez le prix.");
+    expect(erreurs((d) => (d.end.points[1]!.name = "bountou pikine"))).toMatch(/^Dakar : /);
+    expect(erreurs((d) => (d.end.points[1]!.name = ""))).toMatch(/^Dakar : .*pas de nom/);
+    expect(erreurs((d) => d.campus.push(newPoint("Pavillon ABC")))).toMatch(/^Ziguinchor : /);
   });
 
   it("refuse une date passée, une capacité impossible, un trajet absent", () => {
-    const e = draftErrors({ ...saisie, date: "2026-12-31", capacity: "0", routeId: "" }, NOW);
-    expect(Object.keys(e).sort()).toEqual(["capacity", "date", "routeId"]);
+    const faux = { ...saisie, date: "2026-12-31", capacity: "0", end: newStop() };
+    expect(Object.keys(draftErrors(faux, "Ziguinchor", NOW)).sort()).toEqual([
+      "capacity",
+      "date",
+      "route",
+    ]);
   });
 });
 
@@ -129,50 +203,6 @@ it("lien Wave : accepté avec ou sans montant, enregistré sans", () => {
   for (const faux of ["pay.wave.com/m/x", "https://wave.com/x", "https://pay.wave.com.sn/m/x"]) {
     expect(settingError(champ, faux)).toMatch("https://pay.wave.com/");
   }
-});
-
-describe("arrêts et tarifs d'une ligne", () => {
-  const ligne: Pick<Route, "cities" | "stops"> = {
-    cities: ["Dakar", "Mbour"],
-    stops: [
-      { name: "Dakar", fare: 8500, points: [{ name: "Bountou Pikine", fare: 9000 }] },
-      { name: "Mbour", fare: 0, points: [{ name: "Pamecas", fare: null }] },
-    ],
-  };
-  /** La ligne, avec une correction. */
-  const avec = (corriger: (d: RouteDraft) => void) => {
-    const d = routeDraft(ligne);
-    corriger(d);
-    return d;
-  };
-
-  it("lire puis enregistrer ne change rien ; un point renommé garde son ancien nom", () => {
-    expect(routePayload(routeDraft(ligne))).toEqual({
-      cities: ["Dakar", "Mbour"],
-      stops: [
-        {
-          name: "Dakar",
-          fare: 8500,
-          points: [{ name: "Bountou Pikine", fare: 9000, was: "Bountou Pikine" }],
-        },
-        { name: "Mbour", fare: 0, points: [{ name: "Pamecas", fare: null, was: "Pamecas" }] },
-      ],
-    });
-    const renomme = routePayload(avec((d) => (d.stops[0]!.points[0]!.name = " Pikine ")));
-    expect(renomme.stops[0]!.points[0]).toMatchObject({ name: "Pikine", was: "Bountou Pikine" });
-  });
-
-  it("signale les noms vides, les doublons et les tarifs impossibles", () => {
-    expect(routeError(routeDraft(ligne))).toBeNull();
-    expect(routeError(avec((d) => (d.cities = " , ")))).toMatch(/villes/);
-    expect(routeError(avec((d) => (d.stops = [])))).toMatch(/au moins un arrêt/);
-    expect(routeError(avec((d) => (d.stops[1]!.name = "dakar")))).toMatch(/Deux arrêts/);
-    expect(routeError(avec((d) => (d.stops[1]!.points[0]!.name = "")))).toMatch(/^Mbour/);
-    expect(routeError(avec((d) => (d.stops[0]!.fare = "8,5")))).toMatch(/^Dakar : le tarif/);
-    expect(routeError(avec((d) => (d.stops[1]!.points[0]!.fare = "8000")))).toMatch(
-      /aussi le tarif de l'arrêt/,
-    );
-  });
 });
 
 it("réglages : contrôle et valeur envoyée", () => {

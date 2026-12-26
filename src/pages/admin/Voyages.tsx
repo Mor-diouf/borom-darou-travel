@@ -1,4 +1,4 @@
-import { BusFront, ChevronDown, MapPin, Plus } from "lucide-react";
+import { BusFront, ChevronDown, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
@@ -7,7 +7,7 @@ import { TripBand, TripRoute } from "@/components/trips/trip-parts";
 import { ButtonLink } from "@/components/ui/button";
 import { Loaded } from "@/components/ui/loaded";
 import { Tabs } from "@/components/ui/tabs";
-import { useAdmin, useAdminLines, useAdminTrips } from "@/hooks/useAdmin";
+import { useAdmin, useAdminTrips, useAdminUniversities } from "@/hooks/useAdmin";
 import { useNow } from "@/hooks/useNow";
 import type { AdminTrip, University } from "@/lib/domain/admin-types";
 import { isUpcoming } from "@/lib/domain/admin-view";
@@ -21,21 +21,16 @@ export function Voyages() {
   const now = useNow();
   const { isOwner } = useAdmin();
   const trips = useAdminTrips();
-  const lignes = useAdminLines();
+  const universites = useAdminUniversities();
   const [onglet, setOnglet] = useState<Onglet>("venir");
   const corbeille = trips.data?.filter((t) => t.deleted_at).length ?? 0;
   return (
     <>
       <PageHead title="Voyages">
         {isOwner && (
-          <div className="grid gap-2 min-[400px]:grid-cols-2">
-            <ButtonLink to="/admin/voyages/nouveau" className="px-3">
-              <Plus aria-hidden /> Nouvelle caravane
-            </ButtonLink>
-            <ButtonLink to="/admin/lignes" variant="outline" className="px-3">
-              <MapPin aria-hidden /> Arrêts et tarifs
-            </ButtonLink>
-          </div>
+          <ButtonLink to="/admin/voyages/nouveau">
+            <Plus aria-hidden /> Nouvelle caravane
+          </ButtonLink>
         )}
       </PageHead>
       <Tabs
@@ -50,15 +45,15 @@ export function Voyages() {
       />
       <Loaded query={trips}>
         {(tous) => (
-          <Loaded query={lignes}>
-            {({ universities }) => {
+          <Loaded query={universites}>
+            {(unis) => {
               const visibles =
                 onglet === "corbeille"
                   ? tous.filter((t) => t.deleted_at)
                   : onglet === "venir"
                     ? tous.filter((t) => isUpcoming(t, now))
                     : tous.filter((t) => !t.deleted_at && !isUpcoming(t, now)).reverse();
-              const groupes = universities
+              const groupes = unis
                 .map((u) => ({ u, bus: visibles.filter((t) => t.university_id === u.id) }))
                 // « À venir » montre toutes les universités, même sans bus.
                 .filter(({ bus }) => onglet === "venir" || bus.length > 0);

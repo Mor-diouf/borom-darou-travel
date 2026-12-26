@@ -112,11 +112,10 @@ describe("message à l'organisateur (17)", () => {
 });
 
 describe("réponse", () => {
-  it("renvoie le code, le tarif et l'acompte du groupe, et le lien de paiement", async () => {
+  it("renvoie le code, le tarif du groupe et le lien de paiement", async () => {
     const r = await db.reserveOk(await db.trip(), groupe(5, tel()));
     expect(r).toMatchObject({
       total: 5 * 8000,
-      deposit_total: 5 * 1500,
       payment_url: PAYMENT_URL,
     });
     expect(r.code).toMatch(/^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/);

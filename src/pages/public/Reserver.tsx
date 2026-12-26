@@ -326,8 +326,6 @@ function Resume({
           </dd>
         </dl>
         <p className="mt-3 text-sm leading-snug text-muted-foreground">
-          {rows.some((r) => fareOf(trip, r) > settings.deposit_amount) &&
-            `À l'étape suivante, payez tout ou un acompte de ${formatMoneyShort(settings.deposit_amount)} par passager. `}
           {settings.wave_auto
             ? `Vous avez ${holdLabel(settings)} pour payer.`
             : `Vos places sont gardées ${holdLabel(settings)}, le temps que l'organisateur vérifie votre paiement.`}

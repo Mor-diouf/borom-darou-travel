@@ -8,6 +8,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { useAdminAction, useAdminTrips } from "@/hooks/useAdmin";
 import { useSettings } from "@/hooks/useSettings";
 import type { ToValidate } from "@/lib/domain/admin-view";
+import { amountDue } from "@/lib/domain/amounts";
 import { timeLeft } from "@/lib/domain/deadlines";
 import { formatPhone } from "@/lib/domain/identity";
 import { formatMoneyShort } from "@/lib/domain/money";
@@ -16,7 +17,6 @@ import { formatShortDateTime, HOUR_MS } from "@/lib/domain/time";
 import { adminRpc } from "@/lib/rpc";
 import { cn } from "@/lib/utils";
 
-import { AmountReceived } from "./amount-received";
 import { ReasonForm, TransferForm } from "./forms";
 import { ActionError, CallButtons } from "./parts";
 
@@ -34,9 +34,6 @@ export function ValidateCard({ booking, now }: { booking: ToValidate; now: Date 
   const [vue, setVue] = useState<Vue | null>(null);
   const [choix, setChoix] = useState<string[]>([]);
   const p = booking.passengers[0]!;
-  // Le choix de l'étudiant, qu'il peut encore changer, tant qu'on n'a rien corrigé ici.
-  const [recu, setRecu] = useState<boolean | null>(null);
-  const acompte = recu ?? p.pay_deposit;
   const n = booking.passengers.length;
   const reste = timeLeft(booking.until, now);
   const presse = booking.until.getTime() - now.getTime() < HOUR_MS;
@@ -50,7 +47,6 @@ export function ValidateCard({ booking, now }: { booking: ToValidate; now: Date 
       adminRpc<{ validated: number; already: boolean }>("admin_validate", {
         p_booking_id: booking.id,
         p_passenger_ids: ids,
-        p_deposit: acompte,
       }),
     {
       message: (r) =>
@@ -88,7 +84,7 @@ export function ValidateCard({ booking, now }: { booking: ToValidate; now: Date 
       <dl className="grid grid-cols-[1fr_auto] gap-3 rounded-xl bg-sky-50 p-3.5">
         <div>
           <dt className="text-sm text-muted-foreground">
-            À recevoir{p.pay_deposit && p.deposit < p.price && " (acompte)"}
+            À recevoir{p.pay_deposit && " (acompte)"}
           </dt>
           <dd className="text-xl font-extrabold whitespace-nowrap">
             {formatMoneyShort(booking.amount)}
@@ -128,9 +124,6 @@ export function ValidateCard({ booking, now }: { booking: ToValidate; now: Date 
       )}
 
       <ActionError error={vue ? null : valider.error} />
-      {!plein && (
-        <AmountReceived passengers={booking.passengers} value={acompte} onChange={setRecu} />
-      )}
       <div className="mt-auto flex gap-2">
         {plein ? (
           <Button className="min-w-0 flex-1" onClick={() => setVue("transferer")}>
@@ -188,7 +181,6 @@ export function ValidateCard({ booking, now }: { booking: ToValidate; now: Date 
         )}
         {vue === "partie" && (
           <div className="space-y-4">
-            <AmountReceived passengers={booking.passengers} value={acompte} onChange={setRecu} />
             {booking.passengers.map((x) => (
               <Checkbox
                 key={x.id}
@@ -197,7 +189,7 @@ export function ValidateCard({ booking, now }: { booking: ToValidate; now: Date 
                   setChoix(e.target.checked ? [...choix, x.id] : choix.filter((i) => i !== x.id))
                 }
               >
-                <strong>{x.full_name}</strong> · {formatMoneyShort(acompte ? x.deposit : x.price)}
+                <strong>{x.full_name}</strong> · {formatMoneyShort(amountDue(x, x.pay_deposit))}
               </Checkbox>
             ))}
             <ActionError error={valider.error} />

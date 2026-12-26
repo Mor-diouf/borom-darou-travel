@@ -2,14 +2,18 @@
 
 Ce guide se suit une fois, dans l'ordre. Il ne demande **ni Docker ni installation** : tout se passe sur le site de Supabase et avec `npx` (la CLI Supabase est une dépendance du projet).
 
-Deux projets, totalement séparés :
+Deux bases, totalement séparées :
 
 | Projet | Sert à | Où vont ses clés |
 |---|---|---|
-| `borom-darou-travel-test` | développement sur l'ordinateur, tests automatiques | `.env.local` et `.env.test` (sur l'ordinateur, jamais dans Git) |
-| `borom-darou-travel` | le vrai site, les vraies réservations | clé **publique** dans Vercel et `.env.production` (phase 7) ; clé secrète **nulle part** |
+| `boromdaroutravel` | **la vraie base** : le site public, les vraies réservations | clé **publique** dans Vercel et `.env.local` ; clé secrète **nulle part** |
+| une base pour les tests (facultative, à créer si besoin) | `npm run test:db`, essais de nouveautés | `.env.test` (sur l'ordinateur, jamais dans Git) |
 
-> Règle d'or : la clé **secrète** de production n'est jamais copiée sur l'ordinateur, dans Vercel ni dans une conversation.
+**Décision du 25 décembre 2026** : `boromdaroutravel`, qui servait aux essais, est devenue la vraie base. Les tests refusent désormais de tourner dessus.
+
+> Règle d'or : la clé **secrète** de la vraie base n'est jamais copiée sur l'ordinateur, dans Vercel ni dans une conversation.
+
+Les étapes 1 à 6 bis expliquent comment créer une base : elles ont servi pour la vraie, et resservent pour une base de tests.
 
 ---
 
@@ -41,9 +45,11 @@ Dans le projet `borom-darou-travel-test` :
 
 > Si l'écran n'affiche que l'onglet « Legacy API keys », utiliser `anon` comme clé publique et `service_role` comme clé secrète : l'application accepte les deux formats.
 
-⚠ La **clé secrète** donne tous les droits sur la base. Elle ne va que dans `.env.test` (projet de test). Celle de la production n'est utilisée que par Supabase lui-même. Jamais dans le code, jamais dans Git, jamais dans un message.
+⚠ La **clé secrète** donne tous les droits sur la base. Elle ne va que dans `.env.test` (projet de test). Celle de la vraie base n'est utilisée que par Supabase lui-même. Jamais dans le code, jamais dans Git, jamais dans un message.
 
 ## Étape 4 — Remplir `.env.local` et `.env.test`
+
+⚠ `npm run dev` lit `.env.local`. S'il désigne la vraie base, une réservation faite sur l'ordinateur est une **vraie** réservation.
 
 1. Copier `.env.example` en `.env.local`, puis remplir :
    ```ini
@@ -59,7 +65,7 @@ Dans le projet `borom-darou-travel-test` :
    SUPABASE_SERVICE_ROLE_KEY=sb_secret_…          # clé secrète du projet de TEST
    SUPABASE_TEST_PROJECT_REF=<ref-test>
    ```
-   La seconde est le garde-fou : les tests de base de données refusent de démarrer si l'adresse ne correspond pas à ce projet.
+   La seconde est le garde-fou : les tests de base de données refusent de démarrer si l'adresse ne correspond pas à ce projet, ou s'il s'agit de la vraie base (`VRAIE_BASE`, dans `src/lib/env-schema.ts`).
 
 Le mot de passe de la base (étape 2) ne va **dans aucun** de ces fichiers.
 
@@ -100,21 +106,19 @@ Avec un compte connecté par `login`, la CLI utilise un rôle temporaire : le mo
 | `owner` | tout |
 | `agent` | valider, régler un paiement signalé, refuser, transférer, corriger une fiche, donner un nouveau code, scanner. Ni annulation, ni remboursement, ni voyages, ni réglages. |
 
-## Étape 7 — Créer le projet de PRODUCTION
+## Étape 7 — Régler la vraie base
 
-Refaire les **étapes 2, 5 et 6** avec :
-- **Name** : `borom-darou-travel`, **Region** : **West EU (Paris)**, un **autre** mot de passe généré ;
-- à l'étape 5 : `npx supabase link --project-ref <ref-prod>` puis `npx supabase db push --remote` ;
-- à l'étape 6 : **Site URL** = l'adresse publique du site (par ex. `https://borom-darou-travel.vercel.app`).
+- *Authentication → URL Configuration → Site URL* : l'adresse publique du site, `https://borom-darou-travel.vercel.app`.
+- **Aucune clé secrète sur l'ordinateur** : dans `.env.local` et `.env.test`, supprimer la ligne `SUPABASE_SERVICE_ROLE_KEY` si elle vient de `boromdaroutravel`. Elle reste lisible dans *Project Settings → API Keys*.
+- **Mise à jour de la base** (nouvelle migration) : `npm test`, puis **télécharger une sauvegarde** ([SAUVEGARDES.md](SAUVEGARDES.md)), puis `npm run db:push` ou le texte à coller (étape 10). La commande agit sur le projet relié : vérifier son nom avant de répondre `Y`.
+- Ne jamais lancer `supabase db reset --remote` : cette commande efface tout.
 
-Puis **revenir au projet de test** pour que les commandes suivantes ne visent pas la production par erreur :
-```bash
-npx supabase link --project-ref <ref-test>
-```
+### Une base pour les tests
 
-Pour la production, noter seulement le *Project ref*. L'adresse et la clé **publique** seront saisies dans Vercel et dans `.env.production` en phase 7.
-
-> Règle pour toutes les futures migrations : `db push` d'abord sur le **test**, vérification, puis sur la **production**.
+Inutile pour faire vivre le site : `npm test` rejoue toutes les règles sur l'ordinateur. À créer avant un grand changement :
+1. étapes 2 et 3, avec le nom `boromdaroutravel-tests` ;
+2. étape 4 pour `.env.test` ;
+3. étape 5 avec `npx supabase link --project-ref <ref-test>`, puis **relier de nouveau la vraie base** à la fin.
 
 ## Étape 8 — Vérifier
 
@@ -135,6 +139,18 @@ npm run functions:deploy
 
 Aucune clé à créer. La suite, avec l'activation sur chaque appareil et WhatsApp, est dans [NOTIFICATIONS.md](NOTIFICATIONS.md).
 
+### Sans la ligne de commande
+
+Si la commande répond « 403 … necessary privileges », elle est connectée à un autre compte. On peut tout coller sur le site de Supabase, ouvert avec le bon compte :
+
+```bash
+npm run a-coller -- 21 notifications
+```
+
+1. **La base d'abord** : *SQL Editor → New query*, coller `a-coller/base-21.sql`, *Run*. Un collage en double, dans le désordre ou dans un autre projet est refusé sans rien changer.
+2. **Puis la fonction** : *Edge Functions → Deploy a new function → Via Editor*. Nom : `notifications`, exactement. Remplacer tout le code par `a-coller/notifications.txt`, puis *Deploy function*.
+3. Dans les réglages de la fonction, **désactiver « Verify JWT »** : les étudiants n'ont pas de compte, la fonction vérifie elle-même qui l'appelle.
+
 ---
 
 ## Plans et coûts (rappel)
@@ -151,4 +167,5 @@ Aucune clé à créer. La suite, avec l'activation sur chaque appareil et WhatsA
 | `db push` : *password authentication failed* | mauvais mot de passe de base | *Project Settings → Database → Reset database password*, puis relancer `link` |
 | `db push` : *Remote migration versions not found in local migrations directory* | une migration a été modifiée ou supprimée après avoir été appliquée | ne jamais modifier une migration déjà appliquée : en écrire une nouvelle |
 | `npm run dev` affiche « Variables d'environnement à corriger » | `.env.local` incomplet | relancer `npm run check:env` et compléter |
+| `403` *Your account does not have the necessary privileges* | la commande est connectée à un autre compte | se déconnecter de supabase.com, ouvrir le bon compte, relancer `npx supabase login` ; ou étape 10, « Sans la ligne de commande » |
 | Projet en pause | 7 jours sans activité (plan gratuit) | tableau de bord → **Restore project** |

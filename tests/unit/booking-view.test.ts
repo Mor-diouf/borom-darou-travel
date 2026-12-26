@@ -46,16 +46,15 @@ describe("bookingStatus", () => {
 });
 
 describe("pendingPayment", () => {
-  it("additionne le tarif et l'acompte des seuls passagers en attente", () => {
+  it("additionne le tarif des seuls passagers en attente", () => {
     const b = reservation(passager(), passager(), passager({ status: "cancelled" }));
     expect(pendingPayment(b, MAINTENANT)).toEqual({
-      full: 17000,
-      deposit: 3000,
-      payDeposit: false,
-      count: 2,
+      amount: 17000,
       until: new Date(DANS_1H),
       url: "https://exemple.test/payer",
     });
+    // Réservation faite avec un acompte, avant sa suppression : même montant qu'annoncé.
+    expect(pendingPayment({ ...b, pay_deposit: true }, MAINTENANT)!.amount).toBe(3000);
   });
 
   it("plus rien à payer après l'heure limite ou la validation", () => {

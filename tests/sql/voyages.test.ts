@@ -1,20 +1,18 @@
-/** Voyages, lignes, universités, corbeille et réglages (owner). */
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+/** Voyages et leur trajet, universités, corbeille et réglages (owner). */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import type { Route, RouteStop } from "@/lib/domain/admin-types";
 import type { PublicTripDetail } from "@/lib/domain/public-types";
+import type { Direction } from "@/lib/domain/types";
 
 import { groupe } from "../payload";
+import { DAKAR, trajet } from "../trajets";
 import { ANON, expectRefused, PAYMENT_URL, TestDb, type Actor } from "./harness";
 
 let db: TestDb;
 let owner: Actor;
-/** La ligne Dakar – Mbour – Ziguinchor. */
-let dakar: string;
 beforeAll(async () => {
   db = await TestDb.create();
   owner = await db.account("owner");
-  dakar = await db.route();
 });
 afterAll(() => db.close());
 
@@ -28,9 +26,11 @@ const creer = (o: object = {}) =>
   db.rpc<Version>(owner, "admin_create_trip", {
     p_payload: {
       bus_label: ` Bus ${++n} `,
-      route_id: dakar,
+      university_id: "ziguinchor",
       direction: "from_campus",
+      stops: trajet((o as { direction?: Direction }).direction ?? "from_campus"),
       departure_at: DEPART,
+      boarding_time: "17:30",
       capacity: 50,
       is_published: true,
       ...o,
@@ -48,35 +48,72 @@ const publier = (v: Version, p_published: boolean) =>
     p_version: v.version,
     p_published,
   });
-const ligne = (id = dakar) => db.one<Route>(`select * from public.routes where id = $1`, [id]);
-/** « Arrêts et tarifs » : enregistre la ligne telle qu'elle est, sauf ce qui est donné. */
-async function enregistrer(o: object, id = dakar) {
-  const { version, cities, stops } = await ligne(id);
-  return db.rpc<Version & { trips: number }>(owner, "admin_save_route", {
-    p_route_id: id,
-    p_version: version,
-    p_payload: { cities, stops, ...o },
-  });
-}
+/** Change le trajet, comme le formulaire : tout est renvoyé. */
+const tracer = (v: Version, stops: unknown, o: object = {}) =>
+  modifier(v, { university_id: "ziguinchor", direction: "from_campus", stops, ...o });
+/** Lieux d'un arrêt, ou de l'université (null). */
+const noms = (f: PublicTripDetail | null, stop: string | null) => {
+  const id = stop && f!.stops.find((s) => s.name === stop)!.id;
+  return f!.boarding_points.filter((b) => b.stop_id === id).map((b) => b.name);
+};
 const voyage = (id: string) =>
   db.one<Record<string, unknown>>(`select * from public.trips where id = $1`, [id]);
 const fiche = (id: string) =>
   db.rpc<PublicTripDetail | null>(ANON, "get_public_trip", { p_trip_ref: id });
 
 describe("créer une caravane", () => {
-  it("itinéraire recopié de la ligne, valeurs par défaut", async () => {
-    const v = await creer({ direction: "to_campus", bus_label: "  Bus 12 " });
+  it("trajet écrit par l'organisateur, valeurs par défaut", async () => {
+    const v = await creer({
+      direction: "to_campus",
+      bus_label: "  Bus 12 ",
+      stops: [
+        {
+          name: " Touba ",
+          fare: 9000,
+          points: [{ name: "Grande Mosquée" }, { name: "Gare", fare: 9500 }],
+        },
+        { name: "Kaolack", fare: 7000 },
+      ],
+    });
     expect(await voyage(v.id)).toMatchObject({
       bus_label: "Bus 12",
       bus_number: 12,
-      boarding_time: "15:30:00",
+      boarding_time: "17:30:00",
       registration_closes_at: new Date("2027-01-02T18:30:00Z"),
       created_by: owner.uid,
     });
     const f = (await fiche(v.id))!;
-    expect(f.stops).toHaveLength(16);
-    // 4 points à Dakar, 1 à Mbour, et un point au nom de l'arrêt pour les 14 autres.
-    expect(f.boarding_points).toHaveLength(19);
+    expect(f).toMatchObject({ cities: ["Touba", "Ziguinchor"], min_fare: 7000 });
+    expect(f.stops.map((s) => [s.position, s.name, s.fare])).toEqual([
+      [1, "Touba", 9000],
+      [2, "Kaolack", 7000],
+    ]);
+    // Sans lieu précis, on monte à un point au nom de l'arrêt.
+    expect(noms(f, "Touba")).toEqual(["Grande Mosquée", "Gare"]);
+    expect(noms(f, "Kaolack")).toEqual(["Kaolack"]);
+  });
+
+  it("retour : l'arrivée donne le nom du trajet, on monte aux rendez-vous choisis", async () => {
+    const o = {
+      stops: [
+        { name: "Kaolack", fare: 7000 },
+        { name: "Touba", fare: 9000 },
+      ],
+    };
+    const f = (await fiche((await creer({ ...o, campus_points: [{ name: "Portail" }] })).id))!;
+    expect(f.cities).toEqual(["Ziguinchor", "Touba"]);
+    expect(noms(f, null)).toEqual(["Portail"]);
+    // Rien d'écrit : ceux de l'université.
+    expect(noms(await fiche((await creer(o)).id), null)).toEqual(["ENTRE-PAVILLON ABC"]);
+  });
+
+  it("les bus d'un même trajet sont réunis ; Bambey et Thiès sont ouvertes", async () => {
+    const [a, b] = [await creer(), await creer({ direction: "to_campus" })];
+    expect((await voyage(a.id)).route_id).toBe((await voyage(b.id)).route_id);
+    for (const university_id of ["bambey", "thies"]) {
+      const f = (await fiche((await creer({ university_id })).id))!;
+      expect(f).toMatchObject({ is_open: true, university: { id: university_id } });
+    }
   });
 
   it("sans lien Wave dans les réglages : brouillon possible, publication non", async () => {
@@ -93,16 +130,12 @@ describe("créer une caravane", () => {
     expect(await fiche(v.id)).toBeNull();
   });
 
-  it("une ligne sans tarif ne se publie pas", async () => {
-    const route_id = await db.route("kolda", "Touba");
-    await expectRefused(creer({ route_id }), "BDT_FARES_MISSING");
-    const v = await creer({ route_id, is_published: false });
+  it("un trajet sans prix ne se publie pas", async () => {
+    const stops = [{ name: "Touba", fare: 0 }];
+    await expectRefused(creer({ stops }), "BDT_FARES_MISSING");
+    const v = await creer({ stops, is_published: false });
     await expectRefused(publier(v, true), "BDT_FARES_MISSING");
-    // Le tarif arrive par la ligne : le brouillon est à jour.
-    expect(await enregistrer({ stops: [{ name: "Touba", fare: 9000 }] }, route_id)).toMatchObject({
-      trips: 1,
-    });
-    await publier(v, true);
+    await publier(await tracer(v, [{ name: "Touba", fare: 9000 }]), true);
     expect((await fiche(v.id))!.min_fare).toBe(9000);
   });
 
@@ -117,9 +150,9 @@ describe("créer une caravane", () => {
     await regler({ wave_auto: false, wave_link: PAYMENT_URL });
   });
 
-  it("deux bus à la même heure sur des lignes différentes ; pas deux fois sur la même", async () => {
+  it("deux bus à la même heure sur des trajets différents ; pas deux fois sur le même", async () => {
     await creer({ bus_label: "Bus 16h" });
-    await creer({ bus_label: "Bus 16h", route_id: await db.route("kolda"), is_published: false });
+    await creer({ bus_label: "Bus 16h", university_id: "kolda" });
     await expectRefused(creer({ bus_label: "bus 16H" }), "BDT_BUS_ALREADY_SCHEDULED");
   });
 
@@ -129,8 +162,11 @@ describe("créer une caravane", () => {
       { departure_at: null },
       { departure_at: "demain" },
       { direction: "Dakar" },
-      { route_id: crypto.randomUUID() },
-      { route_id: null },
+      { direction: null },
+      { university_id: "inconnue" },
+      { university_id: null },
+      { boarding_time: null },
+      { campus_points: [{ name: "Portail" }, { name: "portail" }] },
       { capacity: 0 },
       { bus_label: " " },
       { registration_closes_at: "2027-01-02T20:00:00Z" },
@@ -173,67 +209,48 @@ describe("modifier", () => {
     expect(expires_at).toEqual(depart);
   });
 
-  it("la ligne et le sens changent tant que personne n'est inscrit", async () => {
+  it("le trajet et le sens changent tant que personne n'est inscrit", async () => {
     const v = await creer();
-    const v2 = await modifier(v, { direction: "to_campus" });
-    expect((await fiche(v.id))!.stops[0]!.name).toBe("Dakar");
-    // Kolda n'a pas encore de tarif : une caravane publiée ne peut pas y passer.
-    await expectRefused(modifier(v2, { route_id: await db.route("kolda") }), "BDT_FARES_MISSING");
+    await expectRefused(modifier(v, { direction: "to_campus" }), "BDT_INVALID_INPUT");
+    const v2 = await tracer(v, trajet("to_campus"), { direction: "to_campus" });
+    const f = (await fiche(v.id))!;
+    expect(f.stops[0]!.name).toBe("Dakar");
+    expect(noms(f, null)).toEqual([]);
+    const v3 = await tracer(v2, trajet("from_campus"), { university_id: "kolda" });
+    expect((await fiche(v.id))!.cities).toEqual(["Kolda", "Dakar"]);
     await db.reserveOk(v.id, groupe(1, tel()));
-    await expectRefused(modifier(v2, { direction: "from_campus" }), "BDT_ORIGIN_LOCKED");
+    for (const o of [{}, { university_id: "kolda", direction: "to_campus" }]) {
+      await expectRefused(tracer(v3, trajet("from_campus"), o), "BDT_ORIGIN_LOCKED");
+    }
+    const sansDakar = trajet("from_campus").slice(0, -1);
+    await expectRefused(tracer(v3, sansDakar, { university_id: "kolda" }), "BDT_ORIGIN_LOCKED");
+    // Changer autre chose ne demande pas de renvoyer le trajet.
+    await modifier(v3, { capacity: 40 });
+    expect((await fiche(v.id))!.stops).toHaveLength(6);
   });
 });
 
-describe("arrêts et tarifs d'une ligne", () => {
-  let depart: RouteStop[];
-  beforeAll(async () => {
-    depart = (await ligne()).stops;
-  });
-  // Chaque essai retrouve la ligne d'origine.
-  afterEach(() => enregistrer({ stops: depart }));
+describe("arrêts d'une caravane", () => {
+  const ALLER = { direction: "to_campus" };
+  const arret = (nom: string) => DAKAR.find((s) => s.name === nom)!;
 
-  const arret = (nom: string) => depart.find((s) => s.name === nom)!;
-  const noms = (f: PublicTripDetail | null, stop: string | null) => {
-    const id = stop && f!.stops.find((s) => s.name === stop)!.id;
-    return f!.boarding_points.filter((b) => b.stop_id === id).map((b) => b.name);
-  };
-
-  it("met à jour les voyages à venir dans les deux sens, sans toucher aux inscrits", async () => {
-    const [aller, retour] = [await creer({ direction: "to_campus" }), await creer()];
-    const r = await db.reserveOk(retour.id, groupe(1, tel()));
-    await enregistrer({
-      stops: [
-        { name: "Thiès", fare: 9000, points: [{ name: "Gare" }, { name: "Stade", fare: 9500 }] },
-        { ...arret("Mbour"), fare: 8800 },
-        { ...arret("Kaolack"), fare: 8200 },
-      ],
-    });
-    const [a, b] = [(await fiche(aller.id))!, (await fiche(retour.id))!];
-    expect(a.stops.map((s) => [s.position, s.name, s.fare])).toEqual([
-      [1, "Thiès", 9000],
-      [2, "Mbour", 8800],
-      [3, "Kaolack", 8200],
+  it("changer un prix ou un arrêt ne touche ni aux inscrits, ni aux autres caravanes", async () => {
+    const [v, autre] = [await creer(), await creer()];
+    const r = await db.reserveOk(v.id, groupe(1, tel()));
+    await tracer(v, [
+      { ...arret("Kaolack"), fare: 8200 },
+      { name: "Thiès", fare: 9000 },
+      { ...arret("Dakar"), fare: 8800 },
     ]);
-    expect(b.stops.map((s) => s.name)).toEqual(["Kaolack", "Mbour", "Thiès"]);
-    expect([noms(a, "Thiès"), noms(b, "Thiès")]).toEqual([
-      ["Gare", "Stade"],
-      ["Stade", "Gare"],
+    expect((await fiche(v.id))!.stops.map((s) => [s.position, s.name, s.fare])).toEqual([
+      [1, "Kaolack", 8200],
+      [2, "Thiès", 9000],
+      [3, "Dakar", 8800],
     ]);
-    expect(a.boarding_points.find((p) => p.name === "Stade")!.fare).toBe(9500);
+    expect((await fiche(autre.id))!.stops).toHaveLength(6);
     expect(await db.one(`select price from public.passengers where id = $1`, [r.ids[0]])).toEqual({
       price: 8000,
     });
-  });
-
-  it("un voyage parti ou à la corbeille ne change pas", async () => {
-    const [parti, jete] = [await db.trip({ inHours: -5 }), await db.trip()];
-    await db.query(`update public.trips set deleted_at = now() where id = $1`, [jete]);
-    await enregistrer({ stops: [arret("Mbour")] });
-    for (const id of [parti, jete]) {
-      expect(
-        await db.query(`select id from public.trip_stops where trip_id = $1`, [id]),
-      ).toHaveLength(16);
-    }
   });
 
   it("un arrêt ou un point retiré reste sur les billets, mais n'est plus proposé", async () => {
@@ -243,7 +260,7 @@ describe("arrêts et tarifs d'une ligne", () => {
       { nom: "Modou Fall", tel: tel(), arret: "Kaolack" },
     ]);
     const sansSediment = { ...arret("Dakar"), points: [{ name: "Diamniadio" }] };
-    await enregistrer({ stops: [sansSediment, arret("Mbour")] });
+    const v2 = await tracer(v, [sansSediment, arret("Mbour")], ALLER);
     const f = (await fiche(v.id))!;
     expect(f.stops.map((s) => s.name)).toEqual(["Dakar", "Mbour"]);
     expect(noms(f, "Dakar")).toEqual(["Diamniadio"]);
@@ -257,33 +274,34 @@ describe("arrêts et tarifs d'une ligne", () => {
       { stop: "Dakar", boarding_point: "Sédiment" },
       { stop: "Kaolack", boarding_point: "Kaolack" },
     ]);
-    // Remis dans la ligne : proposé de nouveau, sans doublon.
-    await enregistrer({ stops: depart });
+    // Remis : proposé de nouveau, sans doublon.
+    await tracer(v2, DAKAR, ALLER);
     const g = (await fiche(v.id))!;
-    expect(g.stops).toHaveLength(16);
+    expect(g.stops).toHaveLength(6);
     expect(noms(g, "Dakar")).toHaveLength(4);
   });
 
-  it("un point renommé suit sur les billets déjà émis", async () => {
-    const v = await creer({ direction: "to_campus" });
-    const r = await db.reserveOk(v.id, [
-      { nom: "Awa Diop", tel: tel(), arret: "Dakar", point: "Sédiment" },
-    ]);
-    const renomme = {
-      ...arret("Dakar"),
-      points: [{ name: "Sédiment / Station Shell", was: "Sédiment" }],
-    };
-    await enregistrer({ stops: [renomme] });
+  it("un arrêt ou un lieu renommé suit sur les billets déjà émis", async () => {
+    const v = await creer();
+    const r = await db.reserveOk(v.id, groupe(1, tel()));
+    await tracer(
+      v,
+      trajet("from_campus").map((s) =>
+        s.name === "Kaolack" ? { ...s, name: "Kaolack Ville", was: "Kaolack" } : s,
+      ),
+      { campus_points: [{ name: "Pavillon ABC", was: "ENTRE-PAVILLON ABC" }, { name: "Portail" }] },
+    );
+    expect(noms(await fiche(v.id), null)).toEqual(["Pavillon ABC", "Portail"]);
     expect(
-      await db.one(`select boarding_point from public.admin_passengers where id = $1`, [r.ids[0]]),
-    ).toEqual({ boarding_point: "Sédiment / Station Shell" });
-    // « was » ne sert qu'à l'enregistrement.
-    expect((await ligne()).stops[0]!.points).toEqual([
-      { name: "Sédiment / Station Shell", fare: null },
-    ]);
+      await db.one(
+        `select stop, boarding_point, price from public.admin_passengers where id = $1`,
+        [r.ids[0]],
+      ),
+    ).toEqual({ stop: "Kaolack Ville", boarding_point: "Pavillon ABC", price: 8000 });
   });
 
-  it("valeurs refusées, et deux admins en même temps", async () => {
+  it("valeurs refusées : rien ne change", async () => {
+    const v = await creer();
     for (const stops of [
       [],
       null,
@@ -300,41 +318,9 @@ describe("arrêts et tarifs d'une ligne", () => {
         { name: "mbour", fare: 1 },
       ],
     ]) {
-      await expectRefused(enregistrer({ stops }), "BDT_INVALID_INPUT");
+      await expectRefused(tracer(v, stops), "BDT_INVALID_INPUT");
     }
-    await expectRefused(enregistrer({ cities: [" "] }), "BDT_INVALID_INPUT");
-    await expectRefused(
-      db.rpc(owner, "admin_save_route", {
-        p_route_id: dakar,
-        p_version: (await ligne()).version - 1,
-        p_payload: { stops: depart },
-      }),
-      "BDT_VERSION_CONFLICT",
-    );
-    expect((await ligne()).stops).toEqual(depart);
-  });
-
-  it("ajouter une ligne, puis la supprimer si elle n'a jamais servi", async () => {
-    const ajouter = (cities: string[]) =>
-      db.rpc<Version>(owner, "admin_save_route", {
-        p_route_id: null,
-        p_version: null,
-        p_payload: { university_id: "kolda", cities, stops: [{ name: "Fatick", fare: 7000 }] },
-      });
-    const { id } = await ajouter([" Fatick ", ""]);
-    expect(await ligne(id)).toMatchObject({
-      cities: ["Fatick"],
-      position: 6,
-      university_id: "kolda",
-    });
-    await expectRefused(ajouter(["Fatick"]), "BDT_ROUTE_EXISTS");
-    const supprimer = (p_route_id: string) => db.rpc(owner, "admin_delete_route", { p_route_id });
-    const v = await creer({ route_id: id });
-    await expectRefused(supprimer(id), "BDT_ROUTE_IN_USE");
-    await db.query(`delete from public.boarding_points where trip_id = $1`, [v.id]);
-    await db.query(`delete from public.trips where id = $1`, [v.id]);
-    await supprimer(id);
-    await expectRefused(supprimer(id), "BDT_NOT_FOUND");
+    expect((await fiche(v.id))!.stops).toHaveLength(6);
   });
 });
 
@@ -342,30 +328,27 @@ describe("universités", () => {
   const modifierUniversite = (p_id: string, p_payload: object) =>
     db.rpc(owner, "admin_save_university", { p_id, p_payload });
 
-  it("les lieux de rendez-vous changent sur les voyages de retour à venir", async () => {
-    const [retour, aller] = [await creer(), await creer({ direction: "to_campus" })];
-    const r = await db.reserveOk(retour.id, groupe(1, tel()));
-    await modifierUniversite("ziguinchor", {
-      campus_points: [{ name: "Pavillon ABC", was: "ENTRE-PAVILLON ABC" }, { name: "Portail" }],
-    });
-    const rdv = async (id: string) =>
-      (await fiche(id))!.boarding_points.filter((b) => b.stop_id === null).map((b) => b.name);
-    expect(await rdv(retour.id)).toEqual(["Pavillon ABC", "Portail"]);
-    expect(await rdv(aller.id)).toEqual([]);
-    expect(
-      await db.one(`select boarding_point from public.admin_passengers where id = $1`, [r.ids[0]]),
-    ).toEqual({ boarding_point: "Pavillon ABC" });
-    await modifierUniversite("ziguinchor", { campus_points: [{ name: "ENTRE-PAVILLON ABC" }] });
+  it("les rendez-vous habituels servent aux nouvelles caravanes, sans changer les autres", async () => {
+    const ancienne = await creer();
+    await modifierUniversite("ziguinchor", { campus_points: [" Pavillon ABC ", "Portail"] });
+    expect(noms(await fiche(ancienne.id), null)).toEqual(["ENTRE-PAVILLON ABC"]);
+    expect(noms(await fiche((await creer()).id), null)).toEqual(["Pavillon ABC", "Portail"]);
+    await modifierUniversite("ziguinchor", { campus_points: ["ENTRE-PAVILLON ABC"] });
   });
 
   it("ouvrir, renommer ; valeurs refusées", async () => {
-    await modifierUniversite("bambey", { is_open: true, short_name: " UADB " });
+    await modifierUniversite("bambey", { is_open: false, short_name: " UADB " });
     expect(
       await db.one(`select short_name, is_open, city from public.universities where id = 'bambey'`),
-    ).toEqual({ short_name: "UADB", is_open: true, city: "Bambey" });
-    await modifierUniversite("bambey", { is_open: false, short_name: "UABD" });
+    ).toEqual({ short_name: "UADB", is_open: false, city: "Bambey" });
+    await modifierUniversite("bambey", { is_open: true, short_name: "UABD" });
     await expectRefused(modifierUniversite("inconnue", {}), "BDT_NOT_FOUND");
-    for (const p of [{ name: " " }, { is_open: null }, { campus_points: [{ name: "" }] }]) {
+    for (const p of [
+      { name: " " },
+      { is_open: null },
+      { campus_points: [""] },
+      { campus_points: ["A", "a"] },
+    ]) {
       await expectRefused(modifierUniversite("bambey", p), "BDT_INVALID_INPUT");
     }
   });

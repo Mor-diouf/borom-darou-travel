@@ -1,13 +1,10 @@
 /** Formulaire d'une caravane : valeurs saisies, contrôle, et ce qui part vers la base. */
 import type { AdminTrip } from "./admin-types";
+import { routeError, routePayload, type RouteDraft } from "./route-draft";
 import { dakarToInstant, hoursBefore, HOUR_MS } from "./time";
 import type { Direction } from "./types";
 
-export interface TripDraft {
-  universityId: string;
-  /** Ligne : ses arrêts, ses points et ses tarifs sont ceux du voyage. */
-  routeId: string;
-  direction: Direction;
+export interface TripDraft extends RouteDraft {
   bus: string;
   date: string;
   time: string;
@@ -17,11 +14,19 @@ export interface TripDraft {
   capacity: string;
 }
 
-export type DraftErrors = Partial<Record<keyof TripDraft, string>>;
+/** « route » : le premier problème du trajet. */
+export type DraftErrors = Partial<
+  Record<"route" | "bus" | "date" | "time" | "boarding" | "capacity", string>
+>;
 
-export function draftErrors(d: TripDraft, now: Date): DraftErrors {
+/** Heure d'embarquement proposée. */
+export const BOARDING: Record<Direction, string> = { to_campus: "15:30", from_campus: "17:30" };
+
+/** `campus` : la ville de l'université. */
+export function draftErrors(d: TripDraft, campus: string, now: Date): DraftErrors {
   const e: DraftErrors = {};
-  if (!d.routeId) e.routeId = "Choisissez le trajet.";
+  const trajet = routeError(d, campus);
+  if (trajet) e.route = trajet;
   if (!d.bus.trim()) e.bus = "Donnez un nom au bus.";
   if (!d.date) e.date = "Choisissez la date.";
   if (!d.time) e.time = "Choisissez l'heure.";
@@ -38,9 +43,8 @@ export function draftErrors(d: TripDraft, now: Date): DraftErrors {
 export function tripPayload(d: TripDraft) {
   const depart = dakarToInstant(d.date, d.time);
   return {
+    ...routePayload(d),
     bus_label: d.bus.trim(),
-    route_id: d.routeId,
-    direction: d.direction,
     departure_at: depart.toISOString(),
     boarding_time: d.boarding,
     registration_closes_at: hoursBefore(depart, Number(d.closesBefore)).toISOString(),
@@ -49,13 +53,16 @@ export function tripPayload(d: TripDraft) {
 }
 
 /** Champs du formulaire à partir d'un voyage existant (heure de Dakar = UTC). */
-export function draftOf(t: AdminTrip): TripDraft {
+export function draftOf(
+  t: AdminTrip,
+  trajet: Pick<RouteDraft, "end" | "stops" | "campus">,
+): TripDraft {
   const iso = new Date(t.departure_at).toISOString();
   const avant =
     (new Date(t.departure_at).getTime() - new Date(t.registration_closes_at).getTime()) / HOUR_MS;
   return {
+    ...trajet,
     universityId: t.university_id,
-    routeId: t.route_id,
     direction: t.direction,
     bus: t.bus_label,
     date: iso.slice(0, 10),

@@ -184,27 +184,12 @@ describe("payer", () => {
     expect(await payer(r)).toMatchObject({ ok: false, code: "BDT_ALREADY_CONFIRMED" });
   });
 
-  it("acompte : page au montant de l'acompte, billets émis avec un reste à payer", async () => {
+  it("réservation faite avec un acompte, avant sa suppression : page à ce montant", async () => {
     const r = await reserver(2);
-    const entier = await payer(r);
-    await db.rpc(ANON, "passenger_choose_payment", {
-      p_session: r.session,
-      p_booking_id: r.booking_id,
-      p_deposit: true,
-    });
-    const acompte = await payer(r);
-    expect(acompte.url).not.toBe(entier.url);
-    expect([...wave.values()].slice(-2).map((s) => [s.amount, s.checkout_status])).toEqual([
-      ["16000", "expired"],
-      ["3000", "open"],
-    ]);
-    // Changer d'avis sans rouvrir la page : c'est l'argent reçu qui compte.
-    await db.rpc(ANON, "passenger_choose_payment", {
-      p_session: r.session,
-      p_booking_id: r.booking_id,
-      p_deposit: false,
-    });
-    expect(await prevenir(regler(acompte.url))).toBe(200);
+    await db.query(`update public.bookings set pay_deposit = true where id = $1`, [r.booking_id]);
+    const page = await payer(r);
+    expect([...wave.values()].at(-1)!.amount).toBe("3000");
+    expect(await prevenir(regler(page.url))).toBe(200);
     expect(
       await db.query(
         `select status, paid_amount, remaining from public.admin_passengers where booking_id = $1`,

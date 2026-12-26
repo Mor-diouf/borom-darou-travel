@@ -5,7 +5,6 @@ import { useParams, useSearchParams } from "react-router";
 
 import { CodeCard } from "@/components/booking/code-card";
 import { Deadline } from "@/components/booking/deadline";
-import { PaymentChoice } from "@/components/booking/payment-choice";
 import { PaymentInfoForm } from "@/components/booking/payment-info-form";
 import { Stepper } from "@/components/booking/stepper";
 import { BookingCard } from "@/components/tickets/booking-card";
@@ -22,14 +21,14 @@ import { bookingStatus, pendingPayment, type PendingPayment } from "@/lib/domain
 import { holdHours } from "@/lib/domain/deadlines";
 import { formatMoneyShort } from "@/lib/domain/money";
 import { isNative } from "@/lib/native";
-import { passengerRpc, waveRpc } from "@/lib/rpc";
+import { waveRpc } from "@/lib/rpc";
 import { KEYS, read } from "@/lib/storage";
 
 import { NotFound } from "../NotFound";
 import { Merci } from "./Merci";
 
 /**
- * Paiement, en entier ou par acompte. La réservation est déjà « en attente » :
+ * Paiement du tarif entier. La réservation est déjà « en attente » :
  * l'étudiant paie dans Wave et revient ici. En mode automatique, Wave confirme et les billets
  * apparaissent ; en mode manuel, l'organisateur vérifie puis valide.
  */
@@ -52,10 +51,7 @@ export function Paiement() {
       : pendingPayment(booking, now)
     : nouvelle && new Date(nouvelle.expires_at) > now
       ? {
-          full: nouvelle.total,
-          deposit: nouvelle.deposit_total,
-          payDeposit: false,
-          count: 1,
+          amount: nouvelle.total,
           until: new Date(nouvelle.expires_at),
           url: nouvelle.payment_url,
         }
@@ -130,7 +126,7 @@ export function Paiement() {
   );
 }
 
-/** Le choix entre tout payer et un acompte, puis le bouton Wave à ce montant. */
+/** Le montant, puis le bouton Wave à ce montant. */
 function Payer({
   bookingId,
   paiement: p,
@@ -140,52 +136,17 @@ function Payer({
   paiement: PendingPayment;
   auto: boolean;
 }) {
-  const queryClient = useQueryClient();
-  // Choix fait à l'instant : affiché sans attendre la réponse de la base.
-  const [choix, setChoix] = useState<boolean | null>(null);
-  const choisir = useMutation({
-    mutationFn: (p_deposit: boolean) =>
-      passengerRpc("passenger_choose_payment", {
-        p_session: read<string>(KEYS.session),
-        p_booking_id: bookingId,
-        p_deposit,
-      }),
-    scope: { id: "choix-paiement" }, // deux appuis rapides : l'un après l'autre
-    onMutate: setChoix,
-    onError: () => setChoix(null),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["bookings"] }),
-  });
-
-  const possible = p.deposit < p.full;
-  const acompte = possible && (choix ?? p.payDeposit);
-  const montant = acompte ? p.deposit : p.full;
-  const libelle = `Payer ${formatMoneyShort(montant)} avec Wave`;
+  const libelle = `Payer ${formatMoneyShort(p.amount)} avec Wave`;
   return (
     <>
-      {possible ? (
-        <PaymentChoice
-          full={p.full}
-          deposit={p.deposit}
-          count={p.count}
-          value={acompte}
-          onChange={(v) => choisir.mutate(v)}
-        />
-      ) : (
-        <p className="text-center text-5xl leading-none font-extrabold tracking-tight whitespace-nowrap">
-          {formatMoneyShort(montant)}
-        </p>
-      )}
-      {choisir.error && (
-        <Notice tone="error" role="alert">
-          {choisir.error.message}
-        </Notice>
-      )}
+      <p className="text-center text-5xl leading-none font-extrabold tracking-tight whitespace-nowrap">
+        {formatMoneyShort(p.amount)}
+      </p>
       {auto ? (
-        // La base calcule le montant d'après le choix : on attend qu'il soit enregistré.
-        <PayerEnLigne bookingId={bookingId} label={libelle} disabled={choisir.isPending} />
+        <PayerEnLigne bookingId={bookingId} label={libelle} />
       ) : p.url ? (
         <div className="space-y-2">
-          <ButtonAnchor href={wavePaymentUrl(p.url, montant)} variant="wave" size="lg" block>
+          <ButtonAnchor href={wavePaymentUrl(p.url, p.amount)} variant="wave" size="lg" block>
             {libelle} <ExternalLink aria-hidden />
           </ButtonAnchor>
           <p className="text-center text-sm leading-snug text-muted-foreground">
@@ -207,15 +168,7 @@ const ESSAIS_RAPIDES = 12;
 const PATIENCE_MS = 20_000;
 
 /** Mode automatique : Wave ouvre une page au montant exact, puis confirme tout seul. */
-function PayerEnLigne({
-  bookingId,
-  label,
-  disabled,
-}: {
-  bookingId: string;
-  label: string;
-  disabled: boolean;
-}) {
+function PayerEnLigne({ bookingId, label }: { bookingId: string; label: string }) {
   const queryClient = useQueryClient();
   const [params] = useSearchParams();
   const retour = params.get("retour"); // ajouté par Wave : « ok » ou « echec »
@@ -275,7 +228,7 @@ function PayerEnLigne({
         variant="wave"
         size="lg"
         block
-        disabled={disabled || payer.isPending}
+        disabled={payer.isPending}
         onClick={() => payer.mutate()}
       >
         {payer.isPending ? "Ouverture de Wave…" : label}

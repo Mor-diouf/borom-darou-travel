@@ -8,10 +8,11 @@ import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import type { AdminRole, Direction } from "../src/lib/domain/types";
+import { trajet } from "../tests/trajets";
 
 export interface VoyageTest {
   bus: string;
-  /** Ligne Dakar – Mbour de cette université. Celle de Kolda n'a pas de tarif au départ. */
+  /** Trajet entre Dakar et cette université. */
   universite: "ziguinchor" | "kolda";
   sens: Direction;
   depart: Date;
@@ -63,22 +64,15 @@ export async function compteTemporaire(
 
 /** `responsable` : client connecté avec un compte « owner ». */
 export async function creerVoyage(responsable: SupabaseClient, v: VoyageTest): Promise<string> {
-  const ligne = await ok(
-    responsable
-      .from("routes")
-      .select("id, boarding_time_to, boarding_time_from")
-      .eq("university_id", v.universite)
-      .contains("cities", ["Dakar", "Mbour"])
-      .single(),
-  );
   const { id } = await ok(
     responsable.rpc("admin_create_trip", {
       p_payload: {
         bus_label: v.bus,
-        route_id: ligne.id,
+        university_id: v.universite,
         direction: v.sens,
+        stops: trajet(v.sens),
         departure_at: v.depart.toISOString(),
-        boarding_time: v.sens === "to_campus" ? ligne.boarding_time_to : ligne.boarding_time_from,
+        boarding_time: v.sens === "to_campus" ? "15:30" : "17:30",
         registration_closes_at: new Date(v.depart.getTime() - 3_600_000).toISOString(),
         capacity: v.capacite,
         is_published: true,

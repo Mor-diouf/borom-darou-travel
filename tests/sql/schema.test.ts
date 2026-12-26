@@ -4,8 +4,6 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import type { RouteStop } from "@/lib/domain/admin-types";
-
 import { expectCheck, expectDuplicate, TestDb } from "./harness";
 
 let db: TestDb;
@@ -172,47 +170,25 @@ describe("universités et lignes", () => {
     expect(r).toEqual([
       { id: "ziguinchor", short_name: "UASZ", is_open: true },
       { id: "kolda", short_name: "UASZ/K", is_open: true },
-      { id: "bambey", short_name: "UABD", is_open: false },
-      { id: "thies", short_name: "UIDT", is_open: false },
+      { id: "bambey", short_name: "UABD", is_open: true },
+      { id: "thies", short_name: "UIDT", is_open: true },
     ]);
   });
 
-  it("cinq lignes par université ouverte", async () => {
-    const lignes = async (u: string) =>
-      (
-        await db.query<{ v: string }>(
-          `select array_to_string(cities, '-') as v from public.routes
-           where university_id = $1 order by position`,
-          [u],
-        )
-      ).map((l) => l.v);
-    const cinq = ["Dakar-Mbour", "Saint-Louis-Louga", "Louga", "Touba", "Thiès-Bambey"];
-    expect(await lignes("ziguinchor")).toEqual(cinq);
-    expect(await lignes("kolda")).toEqual(cinq);
-    expect(await lignes("bambey")).toEqual([]);
-  });
-
-  it("Dakar – Ziguinchor garde ses 16 arrêts et ses points ; ailleurs, tarif à renseigner", async () => {
-    const arrets = async (u: "ziguinchor" | "kolda") =>
-      (
-        await db.one<{ stops: RouteStop[] }>(`select stops from public.routes where id = $1`, [
-          await db.route(u),
-        ])
-      ).stops;
-    const zig = await arrets("ziguinchor");
-    expect(zig).toHaveLength(16);
-    expect(zig.map((s) => s.fare)).toEqual([...Array(9).fill(8500), ...Array(7).fill(8000)]);
-    expect([zig[0]!.name, zig[15]!.name]).toEqual(["Dakar", "Poste Keur Ayib"]);
-    expect(zig[0]!.points.map((p) => p.name)).toEqual([
-      "Bountou Pikine / Station Total",
-      "Poste Thiaroye",
-      "Sédiment",
-      "Diamniadio",
-    ]);
-    const kolda = await arrets("kolda");
-    expect(kolda.map((s) => [s.name, s.fare, s.points.length])).toEqual([
-      ["Dakar", 0, 4],
-      ["Mbour", 0, 1],
-    ]);
+  it("aucun trajet tout fait : les lignes naissent avec les caravanes", async () => {
+    const neuve = await TestDb.create();
+    try {
+      expect(await neuve.query(`select id from public.routes`)).toEqual([]);
+      const id = await neuve.route("kolda", " Dakar ");
+      // Le même lieu, écrit autrement, reste la même ligne.
+      expect(await neuve.route("kolda", "dakar")).toBe(id);
+      expect(await neuve.route("ziguinchor", "Dakar")).not.toBe(id);
+      expect(await neuve.query(`select cities from public.routes`)).toEqual([
+        { cities: ["Dakar"] },
+        { cities: ["Dakar"] },
+      ]);
+    } finally {
+      await neuve.close();
+    }
   });
 });

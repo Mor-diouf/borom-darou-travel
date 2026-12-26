@@ -1,23 +1,27 @@
-import { useState, type ReactNode } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { useCallback, useRef, useState, type ReactNode } from "react";
+import { Link, useBlocker, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { ActionError, PageHead } from "@/components/admin/parts";
+import { RouteEditor } from "@/components/admin/route-editor";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card, SectionTitle } from "@/components/ui/card";
 import { Field, Input, Select } from "@/components/ui/field";
 import { Loaded } from "@/components/ui/loaded";
 import { Notice } from "@/components/ui/notice";
+import { Sheet } from "@/components/ui/sheet";
 import {
   useAdmin,
   useAdminAction,
-  useAdminLines,
   useAdminSettings,
   useAdminTrips,
+  useAdminUniversities,
+  useTripStops,
 } from "@/hooks/useAdmin";
-import type { AdminTrip, Route, University } from "@/lib/domain/admin-types";
+import type { AdminTrip, University } from "@/lib/domain/admin-types";
 import { nextBusLabel } from "@/lib/domain/admin-view";
-import { routeLabel, travelCities } from "@/lib/domain/public-types";
+import { newPoint, newStop, reversed, routeOf } from "@/lib/domain/route-draft";
 import {
+  BOARDING,
   draftErrors,
   draftOf,
   tripPayload,
@@ -28,61 +32,60 @@ import type { Direction } from "@/lib/domain/types";
 import { adminRpc } from "@/lib/rpc";
 import { cn } from "@/lib/utils";
 
-interface Lignes {
-  universities: University[];
-  routes: Route[];
-}
-
-/** Heure d'embarquement habituelle de la ligne, dans ce sens. */
-const embarquement = (r: Route | undefined, sens: Direction) =>
-  (r ? (sens === "to_campus" ? r.boarding_time_to : r.boarding_time_from) : "").slice(0, 5);
+/** Lieux de rendez-vous habituels de l'université, à défaut un champ vide. */
+const rendezVous = (u: University) =>
+  u.campus_points.length > 0 ? u.campus_points.map((nom) => newPoint(nom)) : [newPoint()];
 
 /** Nouvelle caravane ; « ?copie=… » reprend tout d'une autre, sauf le numéro du bus. */
 export function VoyageNouveau() {
   const [params] = useSearchParams();
   const trips = useAdminTrips();
-  const lignes = useAdminLines();
+  const universites = useAdminUniversities();
   return (
     <>
       <PageHead title="Nouvelle caravane" />
       <Loaded query={trips}>
         {(liste) => (
-          <Loaded query={lignes}>
-            {(l) => {
+          <Loaded query={universites}>
+            {(unis) => {
               const modele = liste.find((t) => t.id === params.get("copie"));
+              if (modele) {
+                const bus = nextBusLabel(
+                  liste.filter(
+                    (t) =>
+                      t.route_id === modele.route_id &&
+                      t.direction === modele.direction &&
+                      t.departure_at === modele.departure_at,
+                  ),
+                );
+                return (
+                  <AvecTrajet trip={modele} universites={unis}>
+                    {(d) => <Formulaire initial={{ ...d, bus }} universites={unis} />}
+                  </AvecTrajet>
+                );
+              }
               // Nombre de places proposé : celui de la dernière caravane créée.
               const derniere = [...liste].sort((a, b) =>
                 b.created_at.localeCompare(a.created_at),
               )[0];
               const universite =
-                l.universities.find((u) => u.id === params.get("universite")) ??
-                l.universities.find((u) => u.is_open) ??
-                l.universities[0]!;
-              const ligne = l.routes.find((r) => r.university_id === universite.id);
-              const initial: TripDraft = modele
-                ? {
-                    ...draftOf(modele),
-                    bus: nextBusLabel(
-                      liste.filter(
-                        (t) =>
-                          t.route_id === modele.route_id &&
-                          t.direction === modele.direction &&
-                          t.departure_at === modele.departure_at,
-                      ),
-                    ),
-                  }
-                : {
-                    universityId: universite.id,
-                    routeId: ligne?.id ?? "",
-                    direction: "to_campus",
-                    bus: "Bus 1",
-                    date: "",
-                    time: "17:30",
-                    boarding: embarquement(ligne, "to_campus"),
-                    closesBefore: "1",
-                    capacity: String(derniere?.capacity ?? 60),
-                  };
-              return <Formulaire initial={initial} lignes={l} />;
+                unis.find((u) => u.id === params.get("universite")) ??
+                unis.find((u) => u.is_open) ??
+                unis[0]!;
+              const initial: TripDraft = {
+                universityId: universite.id,
+                direction: "to_campus",
+                end: newStop(),
+                stops: [],
+                campus: rendezVous(universite),
+                bus: "Bus 1",
+                date: "",
+                time: "17:30",
+                boarding: BOARDING.to_campus,
+                closesBefore: "1",
+                capacity: String(derniere?.capacity ?? 60),
+              };
+              return <Formulaire initial={initial} universites={unis} />;
             }}
           </Loaded>
         )}
@@ -94,7 +97,7 @@ export function VoyageNouveau() {
 export function VoyageModifier() {
   const { id = "" } = useParams();
   const trips = useAdminTrips();
-  const lignes = useAdminLines();
+  const universites = useAdminUniversities();
   return (
     <>
       <PageHead title="Modifier la caravane" />
@@ -103,8 +106,12 @@ export function VoyageModifier() {
           const trip = liste.find((t) => t.id === id);
           if (!trip) return <Notice tone="warning">Ce voyage est introuvable.</Notice>;
           return (
-            <Loaded query={lignes}>
-              {(l) => <Formulaire trip={trip} initial={draftOf(trip)} lignes={l} />}
+            <Loaded query={universites}>
+              {(unis) => (
+                <AvecTrajet trip={trip} universites={unis}>
+                  {(d) => <Formulaire trip={trip} initial={d} universites={unis} />}
+                </AvecTrajet>
+              )}
             </Loaded>
           );
         }}
@@ -113,15 +120,39 @@ export function VoyageModifier() {
   );
 }
 
+/** Lit le trajet de ce voyage, puis remplit le formulaire. */
+function AvecTrajet({
+  trip,
+  universites,
+  children,
+}: {
+  trip: AdminTrip;
+  universites: University[];
+  children: (d: TripDraft) => ReactNode;
+}) {
+  return (
+    <Loaded query={useTripStops(trip.id)}>
+      {({ stops, points }) => {
+        const trajet = routeOf(stops, points, trip.direction);
+        // Un aller n'en a pas : ils serviront si on le retourne.
+        if (trajet.campus.length === 0) {
+          trajet.campus = rendezVous(universites.find((u) => u.id === trip.university_id)!);
+        }
+        return children(draftOf(trip, trajet));
+      }}
+    </Loaded>
+  );
+}
+
 function Formulaire({
   trip,
   initial: donnees,
-  lignes: { universities, routes },
+  universites,
 }: {
   /** Voyage modifié ; absent pour une création. */
   trip?: AdminTrip;
   initial: TripDraft;
-  lignes: Lignes;
+  universites: University[];
 }) {
   const navigate = useNavigate();
   const { isOwner } = useAdmin();
@@ -137,17 +168,25 @@ function Formulaire({
     setD((x) => ({ ...x, ...o }));
     // Un champ corrigé n'est plus signalé
     setErreurs((e) =>
-      Object.fromEntries(Object.entries(e).filter(([cle]) => !Object.hasOwn(o, cle))),
+      Object.fromEntries(
+        Object.entries(e).filter(([cle]) =>
+          cle === "route" ? !("end" in o || "stops" in o || "campus" in o) : !Object.hasOwn(o, cle),
+        ),
+      ),
     );
   };
 
-  const universite = universities.find((u) => u.id === d.universityId)!;
-  const choix = routes.filter((r) => r.university_id === d.universityId);
-  const ligne = routes.find((r) => r.id === d.routeId);
-  const tarifs = ligne?.stops.filter((s) => s.fare > 0).length ?? 0;
-  /** Changer de ligne ou de sens propose l'heure d'embarquement habituelle. */
-  const trajet = (r: Route | undefined, direction: Direction) =>
-    champ({ routeId: r?.id ?? "", direction, boarding: embarquement(r, direction) || d.boarding });
+  const universite = universites.find((u) => u.id === d.universityId)!;
+  /** Changer de sens retourne le trajet et propose l'heure d'embarquement habituelle. */
+  const changerSens = (sens: Direction) => {
+    if (sens === d.direction) return;
+    champ({ ...reversed(d, sens), boarding: BOARDING[sens] });
+  };
+
+  // Quitter la page en pleine saisie demande une confirmation.
+  const enregistre = useRef(false);
+  const modifie = d !== initial;
+  const sortie = useBlocker(useCallback(() => modifie && !enregistre.current, [modifie]));
 
   const enregistrer = useAdminAction(
     async (publier: boolean) => {
@@ -166,11 +205,14 @@ function Formulaire({
     },
     {
       message: trip ? "Caravane modifiée" : "Caravane créée",
-      onDone: (id) => void navigate(`/admin/voyages/${id}`, { replace: true }),
+      onDone: (id) => {
+        enregistre.current = true;
+        void navigate(`/admin/voyages/${id}`, { replace: true });
+      },
     },
   );
   const envoyer = (publier: boolean) => {
-    const e = draftErrors(d, new Date());
+    const e = draftErrors(d, universite.city, new Date());
     setErreurs(e);
     if (Object.keys(e).length === 0) return enregistrer.mutate(publier);
     // Le premier champ à corriger est amené sous les yeux
@@ -187,85 +229,57 @@ function Formulaire({
   return (
     <form className="space-y-5" onSubmit={(e) => e.preventDefault()}>
       <Bloc titre="Trajet">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Université">
-            <Select
-              value={d.universityId}
-              disabled={verrouille}
-              onChange={(e) => {
-                const universityId = e.target.value;
-                champ({ universityId });
-                trajet(
-                  routes.find((r) => r.university_id === universityId),
-                  d.direction,
-                );
-              }}
-            >
-              {universities.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name}
-                  {!u.is_open && " (fermée)"}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Trajet" error={erreurs.routeId}>
-            <Select
-              value={d.routeId}
-              disabled={verrouille}
-              onChange={(e) =>
-                trajet(
-                  routes.find((r) => r.id === e.target.value),
-                  d.direction,
-                )
-              }
-            >
-              {choix.length === 0 && <option value="">Aucun trajet</option>}
-              {choix.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {[...r.cities, universite.city].join(" – ")}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </div>
-        {ligne && (
-          <div role="group" aria-label="Sens" className="grid gap-2 sm:grid-cols-2">
-            {(["to_campus", "from_campus"] as const).map((sens) => (
-              <button
-                key={sens}
-                type="button"
-                aria-pressed={d.direction === sens}
-                disabled={verrouille}
-                onClick={() => trajet(ligne, sens)}
-                className={cn(
-                  "min-h-14 rounded-xl border-2 px-3 py-2 leading-tight font-bold transition-colors",
-                  d.direction === sens
-                    ? "border-navy-900 bg-navy-900 text-white"
-                    : "border-navy-900/15 bg-white disabled:hidden",
-                )}
-              >
-                {routeLabel(travelCities(ligne.cities, universite.city, sens))}
-              </button>
+        <Field label="Université">
+          <Select
+            value={d.universityId}
+            disabled={verrouille}
+            onChange={(e) => {
+              const u = universites.find((x) => x.id === e.target.value)!;
+              champ({ universityId: u.id, campus: rendezVous(u) });
+            }}
+          >
+            {universites.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name}
+                {!u.is_open && " (fermée)"}
+              </option>
             ))}
-          </div>
+          </Select>
+        </Field>
+        <div role="group" aria-label="Sens" className="grid grid-cols-2 gap-2">
+          {(["to_campus", "from_campus"] as const).map((sens) => (
+            <button
+              key={sens}
+              type="button"
+              aria-pressed={d.direction === sens}
+              disabled={verrouille}
+              onClick={() => changerSens(sens)}
+              className={cn(
+                "min-h-12 rounded-xl border-2 px-3 py-2 leading-tight font-bold transition-colors",
+                d.direction === sens
+                  ? "border-navy-900 bg-navy-900 text-white"
+                  : "border-navy-900/15 bg-white disabled:opacity-40",
+              )}
+            >
+              {sens === "to_campus" ? "Vers" : "Depuis"} {universite.city}
+            </button>
+          ))}
+        </div>
+        {verrouille && (
+          <Notice tone="info">
+            Des passagers sont inscrits : le départ, l&apos;arrivée et le sens ne changent plus. Ils
+            gardent leur prix si vous modifiez les arrêts.
+          </Notice>
         )}
-        {verrouille ? (
-          <p className="text-sm text-muted-foreground">
-            Des passagers sont inscrits : le trajet ne change plus.
-          </p>
-        ) : (
-          ligne && (
-            <Notice tone={tarifs > 0 ? "info" : "warning"}>
-              {tarifs > 0
-                ? `${tarifs} ${tarifs > 1 ? "arrêts avec leur prix" : "arrêt avec son prix"}. `
-                : "Ce trajet n'a pas encore de prix : la caravane ne peut pas être publiée. "}
-              <Link to={`/admin/lignes?ligne=${ligne.id}`} className="font-bold underline">
-                Arrêts et tarifs
-              </Link>
-            </Notice>
-          )
+        <RouteEditor route={d} universite={universite} verrouille={verrouille} onChange={champ} />
+        {erreurs.route && (
+          <Notice tone="error" role="alert">
+            {erreurs.route}
+          </Notice>
         )}
+      </Bloc>
+
+      <Bloc titre="Bus">
         <div className="grid grid-cols-2 gap-4">
           <Field label="Nom du bus" error={erreurs.bus}>
             <Input value={d.bus} maxLength={40} onChange={(e) => champ({ bus: e.target.value })} />
@@ -342,6 +356,23 @@ function Formulaire({
           </Button>
         )}
       </div>
+      <Sheet
+        open={sortie.state === "blocked"}
+        onClose={() => sortie.reset?.()}
+        title="Quitter sans enregistrer ?"
+        footer={
+          <>
+            <Button variant="danger" className="sm:flex-1" onClick={() => sortie.proceed?.()}>
+              Oui, tout perdre
+            </Button>
+            <Button variant="outline" className="sm:flex-1" onClick={() => sortie.reset?.()}>
+              Rester ici
+            </Button>
+          </>
+        }
+      >
+        Cette caravane n&apos;est pas encore enregistrée.
+      </Sheet>
     </form>
   );
 }

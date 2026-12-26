@@ -1,6 +1,7 @@
 /**
  * Formes des données de l'administration
- * (supabase/migrations/20261225100019_fn_admin_lignes.sql et …100020_wave.sql).
+ * (supabase/migrations/20261225100019_fn_admin_lignes.sql, …100020_wave.sql et
+ * 20261226100023_trajet_libre.sql).
  */
 import type { StatusCode } from "./status";
 import type { AdminRole, Direction } from "./types";
@@ -21,33 +22,8 @@ export interface University {
   short_name: string;
   city: string;
   is_open: boolean;
-  /** Lieux de rendez-vous au retour ; vide : le nom de l'université. */
+  /** Lieux de rendez-vous proposés au retour ; vide : le nom de l'université. */
   campus_points: string[];
-}
-
-/** Table routes : une ligne, avec ses arrêts et ses tarifs dans l'ordre de l'aller. */
-export interface Route {
-  id: string;
-  university_id: string;
-  position: number;
-  /** Sans l'université : ["Dakar", "Mbour"]. */
-  cities: string[];
-  boarding_time_to: string;
-  boarding_time_from: string;
-  stops: RouteStop[];
-  /** À renvoyer en modifiant, pour ne pas écraser le travail d'un autre admin. */
-  version: number;
-}
-
-export interface RouteStop {
-  name: string;
-  /** 0 = à renseigner : l'arrêt n'est pas réservable. */
-  fare: number;
-  points: {
-    name: string;
-    /** Vide : le tarif de l'arrêt. */
-    fare: number | null;
-  }[];
 }
 
 /** Vue admin_wave_alerts : argent reçu, mais réservation non validée. */
@@ -97,7 +73,7 @@ export interface AdminTrip {
   free_seats: number;
   /** Montants reçus, moins les remboursements. */
   received: number;
-  /** Reste à encaisser le jour du départ, après les acomptes. */
+  /** Reste à encaisser le jour du départ, si un tarif a changé depuis le paiement. */
   to_collect: number;
 }
 
@@ -111,7 +87,7 @@ export interface AdminPassenger {
   status: StatusCode;
   expires_at: string;
   price: number;
-  /** Acompte de ce passager, jamais plus que son tarif. */
+  /** Montant de l'ancien acompte, jamais plus que le tarif. */
   deposit: number;
   paid_amount: number;
   remaining: number;
@@ -139,7 +115,7 @@ export interface AdminPassenger {
   booker_phone: string;
   payer_phone: string | null;
   payment_reference: string | null;
-  /** L'étudiant a choisi de payer l'acompte seulement. */
+  /** Ancienne réservation faite avec un acompte (supprimé par la migration 0024). */
   pay_deposit: boolean;
   /** Payé et confirmé par Wave : numéro de la transaction. */
   wave_transaction: string | null;

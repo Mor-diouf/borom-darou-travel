@@ -25,22 +25,26 @@ const fiche = (ref: string) =>
 
 describe("réglages", () => {
   it("mêmes champs et mêmes valeurs par défaut que le site", async () => {
-    expect(await db.rpc(ANON, "get_public_settings")).toEqual(DEFAULT_SETTINGS);
+    // deposit_amount : ancien réglage de l'acompte, que le site n'utilise plus.
+    expect(await db.rpc(ANON, "get_public_settings")).toEqual({
+      ...DEFAULT_SETTINGS,
+      deposit_amount: 1500,
+    });
   });
 });
 
 describe("universités", () => {
-  it("les quatre, avec leurs lignes et le nombre de départs ouverts", async () => {
+  it("les quatre, avec les trajets de leurs caravanes publiées et les départs ouverts", async () => {
     await db.trip({ university: "kolda", direction: "to_campus" });
-    await db.trip({ university: "kolda", published: false });
+    await db.trip({ university: "kolda", published: false, stops: [{ name: "Touba", fare: 1 }] });
     const r = await db.rpc<PublicUniversity[]>(ANON, "get_public_universities");
     expect(r.map((u) => [u.id, u.is_open, u.routes.length, u.open_trips])).toEqual([
-      ["ziguinchor", true, 5, 0],
-      ["kolda", true, 5, 1],
-      ["bambey", false, 0, 0],
-      ["thies", false, 0, 0],
+      ["ziguinchor", true, 0, 0],
+      ["kolda", true, 1, 1],
+      ["bambey", true, 0, 0],
+      ["thies", true, 0, 0],
     ]);
-    expect(r[1]!.routes[0]!.cities).toEqual(["Dakar", "Mbour"]);
+    expect(r[1]!.routes[0]!.cities).toEqual(["Dakar"]);
   });
 
   it("une université fermée : ses départs disparaissent et n'acceptent plus personne", async () => {
@@ -134,32 +138,32 @@ describe("fiche d'un départ", () => {
     return t.boarding_points.filter((b) => b.stop_id === id).map((b) => b.name);
   };
 
-  it("retour : 16 destinations, le rendez-vous de l'université, puis la ligne à l'envers", async () => {
+  it("retour : les destinations dans l'ordre du voyage, et le rendez-vous de l'université", async () => {
     const t = (await fiche(await db.trip()))!;
     expect(t).toMatchObject({
       is_open: true,
       min_fare: 8000,
       boarding_time: "17:30",
       direction: "from_campus",
-      cities: ["Ziguinchor", "Mbour", "Dakar"],
+      cities: ["Ziguinchor", "Dakar"],
       university: { id: "ziguinchor", short_name: "UASZ" },
     });
-    expect(t.stops).toHaveLength(16);
+    expect(t.stops).toHaveLength(6);
     expect(t.stops[0]).toMatchObject({ position: 1, name: "Poste Keur Ayib", fare: 8000 });
     expect(points(t, null)).toEqual(["ENTRE-PAVILLON ABC"]);
-    // On y descend : les points de Dakar, dans l'autre sens.
+    // On y descend.
     expect(points(t, "Dakar")).toEqual([
-      "Diamniadio",
-      "Sédiment",
-      "Poste Thiaroye",
       "Bountou Pikine / Station Total",
+      "Poste Thiaroye",
+      "Sédiment",
+      "Diamniadio",
     ]);
     expect(points(t, "Kaolack")).toEqual([]);
   });
 
   it("aller : chaque point est rattaché à son arrêt, un arrêt sans point reçoit le sien", async () => {
     const t = (await fiche(await db.trip({ direction: "to_campus" })))!;
-    expect(t.cities).toEqual(["Dakar", "Mbour", "Ziguinchor"]);
+    expect(t.cities).toEqual(["Dakar", "Ziguinchor"]);
     expect(points(t, null)).toEqual([]);
     expect(points(t, "Dakar")).toHaveLength(4);
     expect(points(t, "Mbour")).toEqual(["Pamecas"]);

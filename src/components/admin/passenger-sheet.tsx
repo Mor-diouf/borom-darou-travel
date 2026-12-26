@@ -10,16 +10,12 @@ import { Notice } from "@/components/ui/notice";
 import { Sheet } from "@/components/ui/sheet";
 import { StatusPill } from "@/components/ui/status-pill";
 import { CANCELLATION_FEE } from "@/content/conditions";
-import { useAdmin, useAdminAction, useAdminTrips } from "@/hooks/useAdmin";
+import { useAdmin, useAdminAction, useAdminTrips, useTripStops } from "@/hooks/useAdmin";
 import { useNow } from "@/hooks/useNow";
 import type { AdminPassenger } from "@/lib/domain/admin-types";
 import { formatPhone, normalizePhone } from "@/lib/domain/identity";
 import { formatMoneyShort } from "@/lib/domain/money";
-import {
-  DIRECTION_LABELS,
-  type PublicBoardingPoint,
-  type PublicStop,
-} from "@/lib/domain/public-types";
+import { DIRECTION_LABELS, type PublicBoardingPoint } from "@/lib/domain/public-types";
 import { formatShortDateTime, HOUR_MS } from "@/lib/domain/time";
 import {
   boardingPoints,
@@ -32,7 +28,6 @@ import { isNative } from "@/lib/native";
 import { adminRpc, lire } from "@/lib/rpc";
 import { supabase } from "@/lib/supabase";
 
-import { AmountReceived } from "./amount-received";
 import { ReasonForm, TransferForm } from "./forms";
 import { ActionError, CallButtons } from "./parts";
 
@@ -141,14 +136,11 @@ function Fiche({ p, setVue }: { p: AdminPassenger; setVue: (v: Vue) => void }) {
   const attend = p.status === "pending" || p.status === "expired";
   const valide = p.status === "confirmed";
   const actif = attend || valide;
-  const [recu, setRecu] = useState<boolean | null>(null);
-  const acompte = recu ?? p.pay_deposit;
   const valider = useAdminAction(
     () =>
       adminRpc("admin_validate", {
         p_booking_id: p.booking_id,
         p_passenger_ids: [p.id],
-        p_deposit: acompte,
       }),
     { message: "Passager validé" },
   );
@@ -214,12 +206,14 @@ function Fiche({ p, setVue }: { p: AdminPassenger; setVue: (v: Vue) => void }) {
       )}
       <div className="grid gap-2 sm:grid-cols-2">
         {attend && (
-          <div className="space-y-2 sm:col-span-2">
-            <AmountReceived passengers={[p]} value={acompte} onChange={setRecu} />
-            <Button block disabled={valider.isPending} onClick={() => valider.mutate()}>
-              Valider ce passager
-            </Button>
-          </div>
+          <Button
+            block
+            className="sm:col-span-2"
+            disabled={valider.isPending}
+            onClick={() => valider.mutate()}
+          >
+            Valider ce passager
+          </Button>
         )}
         {valide && jourDuDepart && (
           <Button
@@ -298,20 +292,7 @@ function Corriger({ p, onDone }: { p: AdminPassenger; onDone: () => void }) {
     boardingPointId: p.boarding_point_id,
     dropoffPointId: p.dropoff_point_id ?? "",
   });
-  const { data } = useQuery({
-    queryKey: ["admin", "arrets", p.trip_id],
-    queryFn: async () => {
-      const [stops, points] = await Promise.all([
-        lire<PublicStop[]>(
-          supabase.from("trip_stops").select().eq("trip_id", p.trip_id).order("position"),
-        ),
-        lire<(PublicBoardingPoint & { is_active: boolean })[]>(
-          supabase.from("boarding_points").select().eq("trip_id", p.trip_id).order("position"),
-        ),
-      ]);
-      return { stops, points };
-    },
-  });
+  const { data } = useTripStops(p.trip_id);
   // Points fermés et arrêts sans tarif : gardés seulement s'ils sont ceux du passager.
   const trip = data && {
     direction: p.direction,

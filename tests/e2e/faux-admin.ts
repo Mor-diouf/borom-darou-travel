@@ -24,21 +24,6 @@ const VOYAGE = {
   received: 289000,
   to_collect: 500,
 };
-/** Ligne Dakar – Mbour – Ziguinchor, avec un arrêt sans tarif. */
-export const LIGNE = {
-  id: ALLER.route_id,
-  university_id: university.id,
-  position: 1,
-  cities: ["Dakar", "Mbour"],
-  boarding_time_to: "15:30:00",
-  boarding_time_from: "17:30:00",
-  stops: [
-    { name: "Dakar", fare: 8500, points: [{ name: "Bountou Pikine", fare: null }] },
-    { name: "Mbour", fare: 8500, points: [{ name: "Pamecas", fare: 8000 }] },
-    { name: "Poste Keur Ayib", fare: 0, points: [] },
-  ],
-  version: 1,
-};
 export const PASSAGER = {
   id: "p1",
   booking_id: "b1",
@@ -49,7 +34,7 @@ export const PASSAGER = {
   expires_at: dans(3),
   price: 8500,
   deposit: 1500,
-  pay_deposit: true,
+  pay_deposit: false,
   paid_amount: 0,
   remaining: 8500,
   refunded: 0,
@@ -102,8 +87,9 @@ export async function fauxAdmin(page: Page, role = "owner") {
     whatsapp: false,
     attente: true,
     alertes: [] as object[],
-    versionLigne: 1,
     lien: LIEN as string | null,
+    /** Dates des sauvegardes déjà téléchargées. */
+    sauvegardes: [] as string[],
   };
   await page.route("**/auth/v1/token*", (route) =>
     route.fulfill({
@@ -132,13 +118,22 @@ export async function fauxAdmin(page: Page, role = "owner") {
         position: i + 1,
         campus_points: i === 0 ? ["ENTRE-PAVILLON ABC"] : [],
       })),
-      routes: [
-        { ...LIGNE, version: etat.versionLigne },
-        { ...LIGNE, id: "r2", university_id: "kolda", cities: ["Touba"], stops: [] },
+      trip_stops: [
+        { id: "s2", position: 1, name: "Dakar", fare: 9000 },
+        { id: "s3", position: 2, name: "Mbour", fare: 8500 },
+        { id: "s1", position: 3, name: "Poste Keur Ayib", fare: 8500 },
       ],
-      trip_stops: [{ id: "s1", position: 1, name: "Poste Keur Ayib", fare: 8500 }],
       boarding_points: [
-        { id: "bp", stop_id: "s1", name: "Poste Keur Ayib", fare: null, is_active: true },
+        { id: "bp2", stop_id: "s2", position: 1, name: "Sédiment", fare: null, is_active: true },
+        { id: "bp3", stop_id: "s3", position: 1, name: "Pamecas", fare: null, is_active: true },
+        {
+          id: "bp",
+          stop_id: "s1",
+          position: 1,
+          name: "Poste Keur Ayib",
+          fare: null,
+          is_active: true,
+        },
       ],
       public_settings: [
         {
@@ -153,7 +148,7 @@ export async function fauxAdmin(page: Page, role = "owner") {
           notice_hours: 12,
         },
       ],
-      admin_journal: [],
+      admin_journal: etat.sauvegardes.map((at) => ({ at })),
     };
     const lignes = tables[url.pathname.split("/").pop()!] ?? [];
     return route.fulfill({
@@ -167,9 +162,10 @@ export async function fauxAdmin(page: Page, role = "owner") {
       etat.attente = false;
       return route.fulfill({ json: { validated: 1, already: false } });
     }
-    if (fonction === "admin_save_route") {
-      etat.versionLigne++;
-      return route.fulfill({ json: { id: LIGNE.id, trips: 2 } });
+    if (fonction === "admin_backup") {
+      etat.sauvegardes = [new Date().toISOString()];
+      const tables = { passengers: [{ full_name: NOM }] };
+      return route.fulfill({ json: { version: 1, at: etat.sauvegardes[0], tables } });
     }
     if (fonction === "admin_check_ticket") return route.fulfill({ json: etat.billet });
     if (fonction === "admin_handle_wave_payment") etat.alertes = [];

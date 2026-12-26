@@ -32,8 +32,6 @@ export interface PublicSettings {
   advantages_video_url: string | null;
   /** Paiement confirmé par Wave. Sinon, l'organisateur valide à la main. */
   wave_auto: boolean;
-  /** Acompte par passager, pour qui ne paie pas tout de suite le tarif entier. */
-  deposit_amount: number;
   /** Mode manuel : durée pendant laquelle une réservation non validée garde ses places. */
   booking_expiry_hours: number;
   max_seats_per_booker: number;
@@ -67,7 +65,6 @@ export const DEFAULT_SETTINGS: PublicSettings = {
   advantages_image_url: null,
   advantages_video_url: null,
   wave_auto: false,
-  deposit_amount: 1500,
   booking_expiry_hours: 4,
   max_seats_per_booker: 5,
   gathering_hours: 2,
@@ -87,7 +84,7 @@ export function whatsappPhone(
   return s.whatsapp_phone ?? s.contact_phone;
 }
 
-/** get_public_universities() : une université et ses lignes. */
+/** get_public_universities() : une université, et les trajets de ses caravanes. */
 export interface PublicUniversity {
   /** Dans l'adresse : /universites/kolda */
   id: string;
@@ -103,7 +100,7 @@ export interface PublicUniversity {
 
 export interface PublicRoute {
   id: string;
-  /** Villes de l'aller, sans celle de l'université : ["Dakar", "Mbour"]. */
+  /** Le bout du trajet qui n'est pas l'université : ["Dakar"]. */
   cities: string[];
 }
 
@@ -115,7 +112,7 @@ export interface PublicTrip {
   university: Pick<PublicUniversity, "id" | "name" | "short_name">;
   route_id: string;
   direction: Direction;
-  /** Villes dans l'ordre du voyage, université comprise : ["Dakar", "Mbour", "Kolda"]. */
+  /** Départ et arrivée, université comprise : ["Dakar", "Kolda"]. */
   cities: string[];
   departure_at: string;
   boarding_time: string;
