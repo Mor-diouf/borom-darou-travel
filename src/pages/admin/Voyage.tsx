@@ -1,4 +1,4 @@
-import { Copy, FileSpreadsheet, Pencil, ScanQrCode, Search } from "lucide-react";
+import { CalendarPlus, Copy, Download, Pencil, ScanQrCode, Search } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
@@ -154,10 +154,13 @@ function Actions({
             <ButtonLink variant="outline" to={`/admin/voyages/nouveau?copie=${trip.id}`}>
               <Copy aria-hidden /> Ajouter un bus
             </ButtonLink>
+            <ButtonLink variant="outline" to={`/admin/voyages/nouveau?modele=${trip.id}`}>
+              <CalendarPlus aria-hidden /> Réutiliser
+            </ButtonLink>
           </>
         )}
         <ButtonLink variant="outline" to={`/admin/voyages/${trip.id}/liste`}>
-          <FileSpreadsheet aria-hidden /> Liste et Excel
+          <Download aria-hidden /> Liste des passagers
         </ButtonLink>
         {etat !== "deleted" && trip.is_published && (
           <ButtonLink variant="outline" to={`/admin/scanner?voyage=${trip.id}`}>

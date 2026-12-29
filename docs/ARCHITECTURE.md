@@ -19,7 +19,7 @@ Décidée le 25 décembre 2026. Elle remplace, dans la v1 ci-dessous, tout ce qu
 - **Paiement par Wave seulement**, sans choix de place, et toujours le **tarif entier**. Il n'y a plus d'acompte.
 - **Un seul lien Wave pour tout le site**, dans les réglages. Le site écrit le montant à la fin : `…?amount=8000`.
 - **Validation** : Wave confirme et le billet part tout seul. Tant que le compte Wave Business n'est pas relié, l'organisateur valide à la main.
-- **Arrêts, prix et lieux de montée se modifient par caravane** (« Modifier »). « Ajouter un bus » reprend le trajet d'une autre caravane, et « Depuis… » le retourne.
+- **Arrêts, prix et lieux de montée se modifient par caravane** (« Modifier »). « Ajouter un bus » reprend une caravane pour le même départ, « Réutiliser » la reprend pour une autre date, et « Depuis… » retourne le trajet.
 
 ## V2.2 Base (migrations 0016 à 0020)
 
@@ -538,7 +538,7 @@ Deux précautions sur cet écran :
 - Si une référence figure déjà sur une autre réservation, la carte affiche un simple avertissement. Rien n'est bloqué.
 - **Expirée, payée, et bus plein** : l'organisateur transfère le passager dans un autre bus puis valide, ou rend l'acompte et refuse avec ce motif.
 - **Scan** : caméra → réponse (valide, déjà à bord, autre bus, non validé, annulé, inconnu) et « Reste à encaisser » → « Faire monter ».
-- **Export Excel** : colonne « Reste à encaisser », total par bus, version chauffeur sans montants, liste imprimable.
+- **Export PDF et Excel** : colonne « Reste à encaisser », total par bus, version chauffeur sans montants, liste imprimable. Les passagers validés sont regroupés par ville, puis par lieu de montée.
 
 ### Écrans de l'organisateur (phase 5)
 
@@ -546,8 +546,8 @@ Deux précautions sur cet écran :
 |---|---|
 | `/admin` | « À valider » ; `?onglet=expirees`. La connexion s'affiche à la place de la page demandée tant qu'on n'est pas connecté. |
 | `/admin/voyages` | à venir, passés, corbeille |
-| `/admin/voyages/nouveau` | créer ; `?copie=<id>` reprend la date, le lien, les arrêts et les tarifs d'un autre bus (« Ajouter un bus ») |
-| `/admin/voyages/:id` | places, montants, passagers ; `/modifier`, `/liste` (impression et Excel) |
+| `/admin/voyages/nouveau` | créer ; on choisit d'abord « Caravane vide » ou une caravane à réutiliser. `?copie=<id>` reprend tout pour le même départ (« Ajouter un bus »), `?modele=<id>` tout sauf la date (« Réutiliser ») |
+| `/admin/voyages/:id` | places, montants, passagers ; `/modifier`, `/liste` (PDF, Excel et impression) |
 | `/admin/passagers` | recherche dans tous les voyages ; `?passager=<id>` ouvre la fiche |
 | `/admin/scanner` | contrôle des billets ; `?voyage=<id>` choisit le bus |
 | `/admin/reglages` | `/notifications` (toute l'équipe), `/contacts`, `/paiement`, `/responsable`, `/textes`, `/journal` |
