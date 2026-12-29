@@ -1,8 +1,10 @@
+import { FilePlus2 } from "lucide-react";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { ActionError, PageHead } from "@/components/admin/parts";
 import { RouteEditor } from "@/components/admin/route-editor";
+import { TripBand, TripRoute } from "@/components/trips/trip-parts";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card, SectionTitle } from "@/components/ui/card";
 import { Field, Input, Select } from "@/components/ui/field";
@@ -36,7 +38,15 @@ import { cn } from "@/lib/utils";
 const rendezVous = (u: University) =>
   u.campus_points.length > 0 ? u.campus_points.map((nom) => newPoint(nom)) : [newPoint()];
 
-/** Nouvelle caravane ; « ?copie=… » reprend tout d'une autre, sauf le numéro du bus. */
+/** Caravanes proposées comme modèles avant « Voir toutes les caravanes ». */
+const MODELES = 6;
+
+/**
+ * Nouvelle caravane. Sans rien dans l'adresse, on choisit d'abord comment commencer :
+ * - « ?universite=… » : formulaire vide ;
+ * - « ?copie=… » : un bus de plus au même départ, seul le numéro du bus change ;
+ * - « ?modele=… » : le trajet et les prix d'une autre caravane, pour une autre date.
+ */
 export function VoyageNouveau() {
   const [params] = useSearchParams();
   const trips = useAdminTrips();
@@ -48,6 +58,14 @@ export function VoyageNouveau() {
         {(liste) => (
           <Loaded query={universites}>
             {(unis) => {
+              const autre = liste.find((t) => t.id === params.get("modele"));
+              if (autre) {
+                return (
+                  <AvecTrajet trip={autre} universites={unis}>
+                    {(d) => <Formulaire initial={{ ...d, date: "" }} universites={unis} />}
+                  </AvecTrajet>
+                );
+              }
               const modele = liste.find((t) => t.id === params.get("copie"));
               if (modele) {
                 const bus = nextBusLabel(
@@ -68,6 +86,12 @@ export function VoyageNouveau() {
               const derniere = [...liste].sort((a, b) =>
                 b.created_at.localeCompare(a.created_at),
               )[0];
+              const modeles = [...liste]
+                .filter((t) => !t.deleted_at)
+                .sort((a, b) => b.departure_at.localeCompare(a.departure_at));
+              if (!params.has("universite") && modeles.length > 0) {
+                return <Depart modeles={modeles} />;
+              }
               const universite =
                 unis.find((u) => u.id === params.get("universite")) ??
                 unis.find((u) => u.is_open) ??
@@ -91,6 +115,52 @@ export function VoyageNouveau() {
         )}
       </Loaded>
     </>
+  );
+}
+
+/** Par quoi commencer : une caravane vide, ou une caravane déjà faite. */
+function Depart({ modeles }: { modeles: AdminTrip[] }) {
+  const [tout, setTout] = useState(false);
+  return (
+    <div className="space-y-5">
+      <Link
+        to="?universite="
+        className="flex items-center gap-4 rounded-[20px] bg-white p-5 shadow-card transition-transform hover:-translate-y-0.5"
+      >
+        <FilePlus2 aria-hidden className="size-8 shrink-0 text-orange-700" />
+        <span className="leading-snug">
+          <strong className="block text-lg font-extrabold">Caravane vide</strong>
+          <span className="text-muted-foreground">Vous écrivez le trajet et les prix.</span>
+        </span>
+      </Link>
+      <div className="space-y-1">
+        <SectionTitle>Ou réutiliser une caravane</SectionTitle>
+        <p className="leading-snug text-muted-foreground">
+          Le trajet, les prix, les lieux et les heures sont repris. Il reste la date à choisir, et
+          vous pouvez tout modifier. Aucun passager n&apos;est copié.
+        </p>
+      </div>
+      <ul className="grid gap-4 lg:grid-cols-2">
+        {(tout ? modeles : modeles.slice(0, MODELES)).map((t) => (
+          <li key={t.id}>
+            <Link
+              to={`?modele=${t.id}`}
+              className="block overflow-hidden rounded-[20px] bg-white shadow-card transition-transform hover:-translate-y-0.5"
+            >
+              <TripBand trip={t} />
+              <div className="p-4">
+                <TripRoute trip={t} />
+              </div>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {!tout && modeles.length > MODELES && (
+        <Button variant="outline" block onClick={() => setTout(true)}>
+          Voir toutes les caravanes ({modeles.length})
+        </Button>
+      )}
+    </div>
   );
 }
 

@@ -23,7 +23,8 @@ import {
 } from "@/lib/domain/route-draft";
 import { SECTIONS, settingError, settingValue } from "@/lib/domain/settings-form";
 import { draftErrors, draftOf, tripPayload } from "@/lib/domain/trip-draft";
-import { listColumns, listRows } from "@/lib/export-passagers";
+import { listColumns, listFileName, listGroups } from "@/lib/export-passagers";
+import { pdfRows, pourPdf } from "@/lib/export-pdf";
 
 const NOW = new Date("2027-01-01T12:00:00Z");
 const passager = (o: Partial<AdminPassenger>) =>
@@ -243,16 +244,88 @@ it("journal : le sujet et ce qui a changé", () => {
   ]);
 });
 
-it("liste : validés seulement, dans l'ordre de la route ; sans montant pour le chauffeur", () => {
-  const p = [
-    passager({ full_name: "Zeynab", stop_position: 1 }),
-    passager({ full_name: "Awa" }),
-    passager({ full_name: "Attend", status: "pending" }),
-  ];
-  expect(listRows(p, true).map((l) => [l[0], l[1], l[8]])).toEqual([
-    [1, "Zeynab", 0],
-    [2, "Awa", 0],
-  ]);
-  expect(listRows(p, false)[0]).toHaveLength(listColumns(false).length);
-  expect(listColumns(false).join()).not.toMatch(/Tarif|Payé|encaisser/);
+describe("liste des passagers", () => {
+  const noms = (g: ReturnType<typeof listGroups>) =>
+    g.map((x) => [
+      x.city,
+      x.count,
+      x.places.map((l) => [l.name, l.passengers.map((p) => p.full_name)]),
+    ]);
+
+  it("à l'aller : par ville dans l'ordre de la route, puis par lieu de montée", () => {
+    const dakar = { stop: "Dakar", stop_position: 1 };
+    const p = [
+      passager({ full_name: "Kiné", stop_position: 4, boarding_point: "Kaolack" }),
+      passager({ ...dakar, full_name: "Zeynab", boarding_point: "Colobane" }),
+      passager({ ...dakar, full_name: "Omar", boarding_point: "Yoff", status: "boarded" }),
+      passager({ ...dakar, full_name: "Awa", boarding_point: "Colobane" }),
+      passager({ ...dakar, full_name: "Attend", status: "pending" }),
+    ];
+    expect(
+      noms(listGroups(voyage({ direction: "to_campus", cities: ["Dakar", "Ziguinchor"] }), p)),
+    ).toEqual([
+      [
+        "Dakar",
+        3,
+        [
+          ["Colobane", ["Awa", "Zeynab"]],
+          ["Yoff", ["Omar"]],
+        ],
+      ],
+      // Le lieu porte le nom de la ville : inutile de l'écrire deux fois.
+      ["Kaolack", 1, [[null, ["Kiné"]]]],
+    ]);
+  });
+
+  it("au retour : tous montent à l'université, rangés par arrêt de descente", () => {
+    const p = [
+      passager({ full_name: "Awa", stop: "Dakar", stop_position: 6 }),
+      passager({ full_name: "Zeynab" }),
+    ];
+    expect(noms(listGroups(voyage({ cities: ["Ziguinchor", "Dakar"] }), p))).toEqual([
+      ["Ziguinchor", 2, [["ABC", ["Zeynab", "Awa"]]]],
+    ]);
+  });
+
+  it("version chauffeur : aucun montant ; le fichier porte le nom du bus", () => {
+    expect(listColumns("from_campus", true)).toContain("Payé");
+    expect(listColumns("to_campus", false)).toEqual(["N°", "Prénom et nom", "Téléphone"]);
+    expect(listFileName([voyage()], true)).toBe("passagers-bus-1-2027-01-02.xlsx");
+    expect(listFileName([voyage(), voyage()], false)).toBe("passagers-2027-01-02-chauffeur.xlsx");
+    expect(listFileName([voyage()], true, "pdf")).toBe("passagers-bus-1-2027-01-02.pdf");
+  });
+
+  it("PDF : une bande par ville et par lieu, puis les passagers et le total", () => {
+    const aller = voyage({ direction: "to_campus", cities: ["Dakar", "Ziguinchor"] });
+    const p = [
+      passager({
+        full_name: "Awa",
+        stop: "Dakar",
+        boarding_point: "Colobane",
+        phone: "771234567",
+        price: 9000,
+        paid_amount: 8500,
+        remaining: 500,
+      }),
+    ];
+    const textes = (montants: boolean) =>
+      pdfRows(aller, p, montants).map((l) =>
+        (l as (string | { content: string })[]).map((c) => (typeof c === "string" ? c : c.content)),
+      );
+    const bandes = [["Dakar : 1 passager"], ["Colobane : 1 passager"]];
+    expect(textes(false)).toEqual([...bandes, ["1", "Awa", "77 123 45 67"]]);
+    expect(textes(true)).toEqual([
+      ...bandes,
+      ["1", "Awa", "77 123 45 67", "9 000 F", "8 500 F", "500 F"],
+      ["Total", "9 000 F", "8 500 F", "500 F"],
+    ]);
+    expect(pdfRows(aller, [], true)).toHaveLength(1);
+  });
+
+  it("PDF : les accents restent, les signes inconnus de la police sont remplacés", () => {
+    expect(pourPdf("Kiné · Dakar → Thiès, 8\u202f500\u00a0F")).toBe(
+      "Kiné · Dakar - Thiès, 8 500 F",
+    );
+    expect(pourPdf("Ŋoné N’Diaye Š")).toBe("Noné N'Diaye S");
+  });
 });

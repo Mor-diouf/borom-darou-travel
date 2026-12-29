@@ -1,6 +1,6 @@
-import { FileSpreadsheet, Printer } from "lucide-react";
+import { FileSpreadsheet, FileText, Printer } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useParams } from "react-router";
 
 import { ActionError, PageHead } from "@/components/admin/parts";
@@ -11,15 +11,24 @@ import { Loaded } from "@/components/ui/loaded";
 import { Notice } from "@/components/ui/notice";
 import { useAdminAction, useAdminTrips } from "@/hooks/useAdmin";
 import type { AdminPassenger, AdminTrip } from "@/lib/domain/admin-types";
+import { formatPhone, telUrl } from "@/lib/domain/identity";
 import { formatMoneyShort } from "@/lib/domain/money";
 import { routeLabel } from "@/lib/domain/public-types";
 import { formatLongDateTime } from "@/lib/domain/time";
-import { exporterExcel, listColumns, listRows } from "@/lib/export-passagers";
+import {
+  countLabel,
+  dropOff,
+  exporterExcel,
+  listColumns,
+  listGroups,
+  listTotal,
+} from "@/lib/export-passagers";
+import { exporterPdf } from "@/lib/export-pdf";
 import { isNative } from "@/lib/native";
 import { lire } from "@/lib/rpc";
 import { supabase } from "@/lib/supabase";
 
-/** Feuille d'appel des passagers validés : à imprimer ou à ouvrir dans Excel. */
+/** Passagers validés, regroupés par lieu de montée : à télécharger (PDF ou Excel) ou à imprimer. */
 export function VoyageListe() {
   const { id = "" } = useParams();
   return (
@@ -64,6 +73,9 @@ function Feuilles({ trip, freres }: { trip: AdminTrip; freres: AdminTrip[] }) {
   const excel = useAdminAction(() => exporterExcel(query.data ?? [], montants), {
     message: "Fichier Excel téléchargé",
   });
+  const pdf = useAdminAction(() => exporterPdf(query.data ?? [], montants), {
+    message: "Fichier PDF téléchargé",
+  });
   return (
     <>
       <PageHead title="Liste des passagers" />
@@ -76,15 +88,22 @@ function Feuilles({ trip, freres }: { trip: AdminTrip; freres: AdminTrip[] }) {
             Les {freres.length} bus de ce départ
           </Checkbox>
         )}
-        <ActionError error={excel.error} />
+        <ActionError error={pdf.error ?? excel.error} />
         {isNative ? (
           <Notice tone="info">
-            Pour imprimer ou télécharger le fichier Excel, ouvrez cette page sur le site.
+            Pour télécharger ou imprimer la liste, ouvrez cette page sur le site.
           </Notice>
         ) : (
-          <div className="grid gap-2 min-[400px]:grid-cols-2">
-            <Button disabled={!query.data || excel.isPending} onClick={() => excel.mutate()}>
-              <FileSpreadsheet aria-hidden /> Excel
+          <div className="grid gap-2 sm:grid-cols-3">
+            <Button disabled={!query.data || pdf.isPending} onClick={() => pdf.mutate()}>
+              <FileText aria-hidden /> Télécharger (PDF)
+            </Button>
+            <Button
+              variant="outline"
+              disabled={!query.data || excel.isPending}
+              onClick={() => excel.mutate()}
+            >
+              <FileSpreadsheet aria-hidden /> Télécharger (Excel)
             </Button>
             <Button variant="outline" disabled={!query.data} onClick={() => window.print()}>
               <Printer aria-hidden /> Imprimer
@@ -94,60 +113,110 @@ function Feuilles({ trip, freres }: { trip: AdminTrip; freres: AdminTrip[] }) {
       </Card>
       <Loaded query={query}>
         {(feuilles) =>
-          feuilles.map(({ trip: t, passengers }) => {
-            const lignes = listRows(passengers, montants);
-            return (
-              <Card
-                key={t.id}
-                className="space-y-3 print:break-after-page print:p-0 print:shadow-none"
-              >
-                <div>
-                  <h2 className="text-lg font-extrabold">
-                    {t.bus_label} · {t.university} · {routeLabel(t.cities)}
-                  </h2>
-                  <p className="text-muted-foreground">
-                    {formatLongDateTime(t.departure_at)} · {lignes.length}{" "}
-                    {lignes.length > 1 ? "passagers validés" : "passager validé"}
-                  </p>
-                </div>
-                <div className="-mx-5 overflow-x-auto px-5 print:mx-0 print:overflow-visible print:px-0">
-                  <table className="w-full text-left text-sm">
-                    <thead>
-                      <tr className="border-b-2 border-navy-900">
-                        {listColumns(montants).map((c) => (
-                          <th key={c} className="py-2 pr-3 whitespace-nowrap">
-                            {c}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#dbe4ee]">
-                      {lignes.map((l) => (
-                        <tr key={l[0]}>
-                          {l.map((v, i) => (
-                            <td
-                              key={listColumns(montants)[i]}
-                              className={`py-2 pr-3 tabular-nums ${i === 1 ? "min-w-36 font-semibold" : "whitespace-nowrap"}`}
-                            >
-                              {i >= 6 ? formatMoneyShort(Number(v)) : v}
-                            </td>
-                          ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                {montants && (
-                  <p className="border-t-2 border-navy-900 pt-3 text-right font-bold">
-                    Payé : {formatMoneyShort(lignes.reduce((n, l) => n + Number(l[7]), 0))} · Reste
-                    à encaisser : {formatMoneyShort(lignes.reduce((n, l) => n + Number(l[8]), 0))}
-                  </p>
-                )}
-              </Card>
-            );
-          })
+          feuilles.map(({ trip: t, passengers }) => (
+            <Feuille key={t.id} trip={t} passengers={passengers} montants={montants} />
+          ))
         }
       </Loaded>
     </>
+  );
+}
+
+/** La liste d'un bus : une bande par ville, puis par lieu de montée. */
+function Feuille({
+  trip: t,
+  passengers,
+  montants,
+}: {
+  trip: AdminTrip;
+  passengers: AdminPassenger[];
+  montants: boolean;
+}) {
+  const groupes = listGroups(t, passengers);
+  const inscrits = groupes.reduce((n, g) => n + g.count, 0);
+  const colonnes = listColumns(t.direction, montants);
+  let numero = 0;
+  return (
+    <Card className="space-y-3 print:break-after-page print:p-0 print:shadow-none">
+      <div>
+        <h2 className="text-lg font-extrabold wrap-anywhere">
+          {t.bus_label} · {t.university} · {routeLabel(t.cities)}
+        </h2>
+        <p className="text-muted-foreground">
+          {formatLongDateTime(t.departure_at)} · {countLabel(inscrits)}
+        </p>
+        {t.pending > 0 && (
+          <p className="text-sm text-muted-foreground print:hidden">
+            Seuls les passagers validés sont dans la liste. En attente : {t.pending}.
+          </p>
+        )}
+      </div>
+      {inscrits === 0 ? (
+        <p className="font-semibold">Aucun passager validé pour l&apos;instant.</p>
+      ) : (
+        <div className="-mx-5 overflow-x-auto px-5 print:mx-0 print:overflow-visible print:px-0">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b-2 border-navy-900">
+                {colonnes.map((c) => (
+                  <th key={c} className="py-2 pr-3 whitespace-nowrap">
+                    {c}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            {groupes.map((g) => (
+              <tbody key={g.city} className="divide-y divide-[#dbe4ee]">
+                <tr className="break-after-avoid bg-navy-900 text-white">
+                  <th colSpan={colonnes.length} className="px-2 py-2 text-base">
+                    {g.city} · {countLabel(g.count)}
+                  </th>
+                </tr>
+                {g.places.map((l) => (
+                  <Fragment key={l.name}>
+                    {l.name && (
+                      <tr className="break-after-avoid bg-sky-100">
+                        <th colSpan={colonnes.length} className="px-2 py-1.5">
+                          {l.name} · {countLabel(l.passengers.length)}
+                        </th>
+                      </tr>
+                    )}
+                    {l.passengers.map((p) => (
+                      <tr key={p.id} className="break-inside-avoid">
+                        <td className="py-2 pr-3 pl-2 tabular-nums">{++numero}</td>
+                        <td className="min-w-36 py-2 pr-3 font-semibold wrap-anywhere">
+                          {p.full_name}
+                        </td>
+                        <td className="py-2 pr-3 whitespace-nowrap tabular-nums">
+                          <a href={telUrl(p.phone)}>{formatPhone(p.phone)}</a>
+                        </td>
+                        {t.direction === "from_campus" && (
+                          <td className="min-w-36 py-2 pr-3">{dropOff(p)}</td>
+                        )}
+                        {montants &&
+                          [p.price, p.paid_amount, p.remaining].map((v, i) => (
+                            <td
+                              key={["tarif", "payé", "reste"][i]}
+                              className="py-2 pr-3 whitespace-nowrap tabular-nums"
+                            >
+                              {formatMoneyShort(v)}
+                            </td>
+                          ))}
+                      </tr>
+                    ))}
+                  </Fragment>
+                ))}
+              </tbody>
+            ))}
+          </table>
+        </div>
+      )}
+      {montants && inscrits > 0 && (
+        <p className="border-t-2 border-navy-900 pt-3 text-right font-bold">
+          Payé : {formatMoneyShort(listTotal(groupes, "paid_amount"))} · Reste à encaisser :{" "}
+          {formatMoneyShort(listTotal(groupes, "remaining"))}
+        </p>
+      )}
+    </Card>
   );
 }

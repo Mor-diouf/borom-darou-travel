@@ -1,8 +1,10 @@
 /** Administration, avec de fausses réponses : connexion, validation, création, largeurs. */
+import { readFile } from "node:fs/promises";
+
 import { expect, test } from "@playwright/test";
 
 import { debordements, LARGEURS } from "./debordements";
-import { ALERTE, connecter, dans, fauxAdmin, LIEN, NOM } from "./faux-admin";
+import { ALERTE, connecter, dans, fauxAdmin, LIEN, NOM, PASSAGER } from "./faux-admin";
 import { ALLER } from "./faux-supabase";
 
 test("connexion, puis validation d'une réservation", async ({ page }) => {
@@ -23,7 +25,7 @@ test("un seul lien Wave, dans les réglages", async ({ page }) => {
   const { faux, etat } = await fauxAdmin(page);
   etat.lien = null;
   await connecter(page);
-  await page.goto("/admin/voyages/nouveau");
+  await page.goto("/admin/voyages/nouveau?universite=ziguinchor");
   await page.getByRole("link", { name: "lien Wave dans les réglages" }).click();
   await expect(page.getByText("sans lui, aucune caravane ne peut être publiée")).toBeVisible();
 
@@ -144,6 +146,50 @@ test("ajouter un bus au retour : le trajet est repris, à l'envers", async ({ pa
   });
 });
 
+test("nouvelle caravane : vide, ou le trajet d'une autre à une nouvelle date", async ({ page }) => {
+  const { faux } = await fauxAdmin(page);
+  await connecter(page);
+  await page.goto("/admin/voyages/nouveau");
+  await page.getByRole("link", { name: /^Caravane vide/ }).click();
+  await expect(page.getByLabel("Lieu de départ")).toHaveValue("");
+  await page.goBack();
+  await page.getByRole("link", { name: /Dakar/ }).click();
+  await expect(page.getByLabel("Lieu de départ")).toHaveValue("Dakar");
+  await expect(page.getByRole("button", { name: /^Mbour.*8.500.F/ })).toBeVisible();
+  await expect(page.getByLabel("Nom du bus")).toHaveValue(ALLER.bus_label);
+  // Il ne reste que la date.
+  const creer = page.getByRole("button", { name: "Créer et publier" });
+  await creer.click();
+  await expect(page.getByText("Choisissez la date.")).toBeVisible();
+  await page.getByLabel("Date du départ").fill(dans(240).slice(0, 10));
+  await creer.click();
+  await expect(page).toHaveURL(new RegExp(`/admin/voyages/${ALLER.id}$`));
+  const { p_payload } = faux.appels.find(([f]) => f === "admin_create_trip")![1];
+  expect(p_payload).toMatchObject({
+    direction: "to_campus",
+    stops: [{ name: "Dakar", fare: 9000 }, { name: "Mbour" }, { name: "Poste Keur Ayib" }],
+  });
+});
+
+test("liste des passagers par lieu de montée, téléchargée en Excel et en PDF", async ({ page }) => {
+  const { etat } = await fauxAdmin(page);
+  etat.passager = { ...PASSAGER, status: "confirmed", paid_amount: 8500, remaining: 0 };
+  await connecter(page);
+  await page.goto(`/admin/voyages/${ALLER.id}`);
+  await page.getByRole("link", { name: "Liste des passagers" }).click();
+  await expect(page.getByText("Poste Keur Ayib · 1 passager")).toBeVisible();
+  await expect(page.getByText("Bountou Pikine / Station Total · 1 passager")).toBeVisible();
+  await expect(page.getByRole("row", { name: /77 123 45 67/ })).toContainText(NOM);
+  const fichier = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Télécharger (Excel)" }).click();
+  expect((await fichier).suggestedFilename()).toMatch(/^passagers-bus-1-.*\.xlsx$/);
+  const pdf = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Télécharger (PDF)" }).click();
+  expect((await pdf).suggestedFilename()).toMatch(/^passagers-bus-1-.*\.pdf$/);
+  const contenu = await readFile(await (await pdf).path());
+  expect(contenu.subarray(0, 5).toString()).toBe("%PDF-");
+});
+
 test("modifier une caravane : des passagers sont inscrits, seuls les arrêts changent", async ({
   page,
 }) => {
@@ -214,7 +260,7 @@ test("un agent ne voit ni création, ni corbeille, ni réglages", async ({ page 
   await expect(page.getByRole("heading", { name: "Bus 1" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Nouvelle caravane" })).toHaveCount(0);
   await page.goto(`/admin/voyages/${ALLER.id}`);
-  await expect(page.getByRole("link", { name: "Liste et Excel" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Liste des passagers" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Mettre à la corbeille" })).toHaveCount(0);
   await page.goto("/admin/reglages");
   await expect(page.getByText("Les autres réglages sont réservés au responsable.")).toBeVisible();
@@ -242,6 +288,7 @@ test("aucune page de l'administration ne déborde", async ({ page }, info) => {
     "",
     "/voyages",
     "/voyages/nouveau",
+    "/voyages/nouveau?universite=ziguinchor",
     `/voyages/${ALLER.id}`,
     `/voyages/${ALLER.id}/modifier`,
     `/voyages/${ALLER.id}/liste`,
